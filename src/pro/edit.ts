@@ -16,7 +16,7 @@
 import { DEFAULT_SITE, ELEMENTS, elementRings, roadFrame, buildingQuads, newBuildingId, pointIn, type SiteElement, type ElementKind } from '../doc/site';
 import { floorUseOf, USE_TABLE } from '../doc/uses';
 import { drawnPlan, isDrawn, massForm, massHint, shapePlan, startFloors, type MassShape } from './masses';
-import { drawnPart, OP_LABEL, partName, shapePart } from './parts';
+import { drawnPart, OP_LABEL, partName, shapePart, floorsOfForm } from './parts';
 import type { PartOp } from './form';
 import type { ProView, Overlay } from './scene';
 import type { Evaluated } from './evaluate';
@@ -251,12 +251,15 @@ export interface EditHost {
   readout?: (r: { text: string; sub?: string; x: number; y: number; typed?: boolean } | null) => void;
   /** a word for the user once something's done */
   toast?: (s: string) => void;
+  /** the building open for shaping (its plan's points show and drag only then), and opening one */
+  shapingId?: () => string | null;
+  shape?: (id: string) => void;
 }
 
 type Drag =
   | { kind: 'move'; what: Picked; base: ProProject; moved: boolean; y: number; acc: Pt; last: Pt; scale: DragScale; corners: Pt[] }
   | { kind: 'rect'; from: Pt; to: Pt }
-  | { kind: 'plan'; id: string; i: number; moved: boolean; plan: { pts: Pt[]; sharp?: boolean[] } };
+  | { kind: 'plan'; id: string; i: number; moved: boolean; plan: { pts: Pt[]; sharp?: boolean[] }; from: Pt };
 
 interface Snapped { d: Pt; guide: number[]; hot: Pt | null; why?: string }
 /** how a drag maps the screen to the ground, fixed at where it started: metres a pixel at that depth, and the ground's
@@ -311,13 +314,20 @@ export class CanvasEdit {
     on('pointermove', (e) => this.move(e));
     on('pointerup', (e) => this.upE(e));
     on('pointerleave', () => { if (!this.drag && (this.hover || this.ghost.length)) { this.hover = null; this.ghost = []; this.guide = []; this.hotPt = null; this.draw(); } });
-    on('dblclick', (e) => { if (modeOf(this.tool) && this.pts.length) { e.preventDefault(); this.finish(); } else if (this.tool.k === 'select') this.frameAt(e.clientX, e.clientY); });
+    on('dblclick', (e) => { if (modeOf(this.tool) && this.pts.length) { e.preventDefault(); this.finish(); } else if (this.tool.k === 'select') this.openAt(e.clientX, e.clientY); });
     const key = (e: KeyboardEvent) => this.key(e);
     addEventListener('keydown', key);
     this.off.push(() => removeEventListener('keydown', key));
   }
   dispose() { this.off.forEach((f) => f()); }
   private tap: { t: number; x: number; y: number } | null = null;
+  /** a double-click: open the building under it for shaping, as SketchUp opens a group (F frames it); on open
+   *  ground, or with nothing to change, frame as before */
+  private openAt(x: number, y: number) {
+    const id = this.h.view()?.buildingAt(x, y);
+    if (id && this.h.shape && !this.locked.has(id) && !this.h.readOnly()) { this.h.pick({ k: 'building', id }); this.h.shape(id); return; }
+    this.frameAt(x, y);
+  }
   /** a double-click or double-tap: frame the building under the pointer, or the whole site on open ground */
   private frameAt(x: number, y: number) {
     const id = this.h.view()?.buildingAt(x, y);
@@ -325,7 +335,7 @@ export class CanvasEdit {
   }
 
   setTool(t: Tool) {
-    this.tool = t; this.pts = []; this.drag = null; this.ghost = []; this.guide = []; this.hotPt = null; this.typed = ''; this.measured = []; this.h.readout?.(null);
+    this.tool = t; this.pts = []; this.drag = null; this.roof = null; this.ghost = []; this.guide = []; this.hotPt = null; this.typed = ''; this.measured = []; this.h.readout?.(null);
     this.canvas.style.cursor = t.k === 'select' ? '' : 'crosshair';
     const v = this.h.view(); if (v) v.controls.enabled = true;
     this.h.hint(this.hintFor());
@@ -446,9 +456,9 @@ export class CanvasEdit {
   /** the pointer on the ground, snapped (for drawing and placing) */
   private snap(px: number, py: number, ev: { shiftKey: boolean; altKey: boolean }, o: { ex?: string; extra?: number[]; from?: boolean; net?: boolean; at?: Pt[] } = {}): Pt | null {
     const v = this.h.view(); if (!v) return null;
-    const g = v.groundAt(px, py); if (!g) return null;
+    const g = v.groundAt(px, py, this.planeY); if (!g) return null;
     this.guide = []; this.hotPt = null;
-    if (!this.snapOn || ev.altKey) return [r2(g[0]), r2(g[1])];
+    if (!this.snapOn || ev.altKey) { this.guide = []; this.hotPt = null; this.why = null; return [r2(g[0]), r2(g[1])]; }
     const from = o.from !== false && this.pts.length >= 2 ? [this.pts[this.pts.length - 2], this.pts[this.pts.length - 1]] as Pt : null;
     // (the things on the plot pull too while drawing or moving anything but a building: see `targets`)
     const t = this.tool.k, net = o.net ?? !(t === 'building' || t === 'mass' || t === 'template' || t === 'plot');
@@ -471,6 +481,61 @@ export class CanvasEdit {
   decor: Overlay | null = null;
   /** a number typed while drawing (SketchUp's measurements box): Enter puts it in */
   private typed = '';
+  /** Design's rectangle or circle: drawn from one click to the next (or by a drag), as SketchUp's are, not corner by
+   *  corner; null for any other tool */
+  private twoClick(): 'rect' | 'circle' | null { const t = this.tool; return t.k === 'mass' && (t.shape === 'rect' || t.shape === 'circle') ? t.shape : null; }
+  /** Drawing on a roof (SketchUp draws on whatever face it starts on): begun on a formed building's roof, the outline is
+   *  drawn at that height and becomes a cut of its top floor, a terrace or a court to pull deeper by its handles. */
+  private roof: { id: string; y: number; name: string } | null = null;
+  private roofAt(px: number, py: number): { id: string; y: number; name: string } | null {
+    const t = this.tool, v = this.h.view();
+    if (!v || t.k !== 'mass' || t.into || !isDrawn(t.shape)) return null;
+    const hit = v.buildingHit(px, py); if (!hit || this.locked.has(hit.id)) return null;
+    const b = this.h.p().scheme?.buildings.find((x) => x.id === hit.id), br = this.h.e().d.buildings.find((x) => x.b.id === hit.id);
+    // (its top: the last floor's top as laid out; the height shown can stand a plinth taller than that)
+    const fl = br?.laid?.floors, top = fl?.length ? fl.reduce((t, x) => t + x.h, 0) : br?.height ?? 0;
+    if (!b?.form || !br || hit.y < top - 0.75) return null;
+    return { id: b.id, y: hit.y, name: b.name ?? 'the building' };
+  }
+  /** the level being drawn on: the ground, or a roof */
+  private get planeY() { return this.roof?.y ?? 0; }
+  /** the two ways a rectangle is square to: the road's, or, drawn into a building, that building's */
+  private axes(): [Pt, Pt] {
+    const t = this.tool;
+    const into = t.k === 'mass' ? (t.into?.id ?? this.roof?.id) : undefined;
+    if (into) {
+      const b = this.h.p().scheme?.buildings.find((x) => x.id === into);
+      if (b && b.spine.length >= 4) { const [ax, az, bx, bz] = b.spine, L = Math.hypot(bx - ax, bz - az) || 1, u: Pt = [(bx - ax) / L, (bz - az) / L]; return [u, [-u[1], u[0]]]; }
+    }
+    const F = roadFrame(this.h.e().r); return [[F.ux, F.uz], [F.vx, F.vz]];
+  }
+  /** a rectangle from one corner to the opposite one, square to `axes`: its four corners */
+  private rectFrom(a: Pt, b: Pt): number[] {
+    const [U, V] = this.axes(), du = (b[0] - a[0]) * U[0] + (b[1] - a[1]) * U[1], dv = (b[0] - a[0]) * V[0] + (b[1] - a[1]) * V[1];
+    const at = (u: number, v: number) => [r2(a[0] + U[0] * u + V[0] * v), r2(a[1] + U[1] * u + V[1] * v)];
+    return [...a, ...at(du, 0), ...at(du, dv), ...at(0, dv)];
+  }
+  /** A rectangle's far corner, snapped, kept open: where the snap would fold a side flat (in line with the first
+   *  corner, say) but the pointer has it open a metre or more, that side keeps the pointer's. */
+  private keepOpen(a: Pt, g: Pt, raw: Pt | null): Pt {
+    if (!raw) return g;
+    const [U, V] = this.axes(), along = (q: Pt, A: Pt) => (q[0] - a[0]) * A[0] + (q[1] - a[1]) * A[1];
+    let du = along(g, U), dv = along(g, V);
+    if (Math.abs(du) < 1 && Math.abs(along(raw, U)) >= 1) du = along(raw, U);
+    if (Math.abs(dv) < 1 && Math.abs(along(raw, V)) >= 1) dv = along(raw, V);
+    return [r2(a[0] + U[0] * du + V[0] * dv), r2(a[1] + U[1] * du + V[1] * dv)];
+  }
+  /** its two sides */
+  private rectSize(a: Pt, b: Pt): [number, number] { const [U, V] = this.axes(); return [Math.abs((b[0] - a[0]) * U[0] + (b[1] - a[1]) * U[1]), Math.abs((b[0] - a[0]) * V[0] + (b[1] - a[1]) * V[1])]; }
+  /** a circle about its middle, as the square round it (the footprint is made from that: ./masses.ts drawnPlan) */
+  private circleBox(c: Pt, r: number): number[] { const [U, V] = this.axes(), at = (u: number, v: number) => [r2(c[0] + (U[0] * u + V[0] * v) * r), r2(c[1] + (U[1] * u + V[1] * v) * r)]; return [...at(-1, -1), ...at(1, -1), ...at(1, 1), ...at(-1, 1)]; }
+  /** and as it's drawn while it's being made */
+  private circleRing(c: Pt, r: number): number[] { const o: number[] = []; for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2; o.push(c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r); } return o; }
+  /** the rectangle or circle as it stands, from its first point to `b` */
+  private liveShape(a: Pt, b: Pt): number[] { return this.twoClick() === 'circle' ? this.circleRing(a, Math.hypot(b[0] - a[0], b[1] - a[1])) : this.rectFrom(a, b); }
+  /** the corner last dragged on a formed building: a distance typed next moves it that far from where it started,
+   *  along the way it went (SketchUp's measurements box after a move). Forgotten at the next press or another key */
+  private lastCorner: { id: string; i: number; from: Pt; to: Pt } | null = null;
   /** the last measured: its two ends */
   private measured: number[] = [];
   private lastXY: Pt = [0, 0];
@@ -489,7 +554,14 @@ export class CanvasEdit {
   private tell() {
     const out = this.h.readout; if (!out) return;
     const m = modeOf(this.tool), [x, y] = this.lastXY, P = this.pts, n = P.length;
-    if (this.typed) { out({ text: this.typed, sub: m === 'area' && n === 2 ? 'width, depth · Enter' : 'm · Enter (a comma, then an angle to the road)', x, y, typed: true }); return; }
+    const tc = this.twoClick();
+    if (this.typed) { out({ text: this.typed, sub: tc === 'circle' && n === 2 ? 'm radius · Enter' : m === 'area' && n === 2 ? 'width, depth · Enter' : 'm · Enter (a comma, then an angle to the road)', x, y, typed: true }); return; }
+    // (a rectangle or a circle on its way: its sizes, from the first click or the drag)
+    const from: Pt | null = this.drag?.kind === 'rect' ? this.drag.from : tc && n === 2 ? [P[0], P[1]] : null, to: Pt | null = this.drag?.kind === 'rect' ? this.drag.to : this.hover;
+    if (tc && from && to) {
+      if (tc === 'circle') { const r = Math.hypot(to[0] - from[0], to[1] - from[1]); out({ text: `${r.toFixed(1)} m radius`, sub: [this.why, 'type a radius'].filter(Boolean).join(' · '), x, y }); return; }
+      const [w, d] = this.rectSize(from, to); out({ text: `${w.toFixed(1)} × ${d.toFixed(1)} m`, sub: [this.why, 'type width, depth'].filter(Boolean).join(' · '), x, y }); return;
+    }
     if (this.tool.k === 'measure') {
       if (this.measured.length === 4 && !n) { const [ax, az, bx, bz] = this.measured; out({ text: `${Math.hypot(bx - ax, bz - az).toFixed(2)} m`, sub: 'measured · click to measure again', x, y }); return; }
       if (!this.hover) { out(null); return; }
@@ -498,7 +570,8 @@ export class CanvasEdit {
       out({ text: Number.isFinite(mg) ? `${mg.toFixed(1)} m to the margin` : 'Click to start', sub: this.why ?? undefined, x, y }); return;
     }
     if (m && m !== 'point' && n >= 2 && this.hover) { const L = Math.hypot(this.hover[0] - P[n - 2], this.hover[1] - P[n - 1]); out({ text: `${L.toFixed(1)} m`, sub: [this.why, 'type a length'].filter(Boolean).join(' · '), x, y }); return; }
-    if (this.drag?.kind === 'rect') { const d = this.drag; out({ text: `${Math.abs(d.to[0] - d.from[0]).toFixed(1)} × ${Math.abs(d.to[1] - d.from[1]).toFixed(1)} m`, sub: this.why ?? undefined, x, y }); return; }
+    if (this.drag?.kind === 'plan' && this.drag.moved) { const q = this.drag.plan.pts[this.drag.i], L = Math.hypot(q[0] - this.drag.from[0], q[1] - this.drag.from[1]); out({ text: `${L.toFixed(1)} m`, sub: [this.why, 'type a distance'].filter(Boolean).join(' · '), x, y }); return; }
+    if (this.drag?.kind === 'rect') { const [w, d] = this.rectSize(this.drag.from, this.drag.to); out({ text: `${w.toFixed(1)} × ${d.toFixed(1)} m`, sub: this.why ?? undefined, x, y }); return; }
     if (m && this.hover && this.why) { out({ text: this.why, x, y }); return; }
     if (this.drag?.kind === 'move' && this.drag.moved && this.why) { out({ text: this.why, x, y }); return; }
     out(null);
@@ -511,8 +584,11 @@ export class CanvasEdit {
     if (!m || n < 2) return false;
     const nums = t.split(/[,;x×\s]+/).filter(Boolean).map(Number);
     if (!nums.length || nums.some((q) => !Number.isFinite(q))) return false;
-    const F = roadFrame(this.h.e().r), U: Pt = [F.ux, F.uz], V: Pt = [F.vx, F.vz], lx = P[n - 2], lz = P[n - 1];
+    const F = roadFrame(this.h.e().r), lx = P[n - 2], lz = P[n - 1], tc = this.twoClick();
+    const [U, V]: [Pt, Pt] = tc ? this.axes() : [[F.ux, F.uz], [F.vx, F.vz]];
     const h = this.hover ?? [lx + U[0], lz + U[1]];
+    if (tc === 'circle' && n === 2) { const r = Math.abs(nums[0]); if (!(r > 0)) return false; this.pts = this.circleBox([lx, lz], r); this.finish(); return true; }
+    if (tc === 'rect' && n === 2 && nums.length < 2) { this.h.toast?.('A rectangle takes two sizes: width, depth (as 30,20), then Enter.'); return false; }
     if (m === 'area' && n === 2 && nums.length >= 2) {
       // (a rectangle: along the road, then across it, toward where the pointer is)
       const du = (h[0] - lx) * U[0] + (h[1] - lz) * U[1], dv = (h[0] - lx) * V[0] + (h[1] - lz) * V[1];
@@ -537,13 +613,16 @@ export class CanvasEdit {
   private down(ev: PointerEvent) {
     if (ev.button !== 0) return;
     this.pend = null;
+    if (this.lastCorner) { this.lastCorner = null; this.typed = ''; this.h.readout?.(null); }
     // (locked, a phone, a share link, a viewer: what's tapped is picked on release, nothing is moved)
     if (this.h.readOnly()) { this.downAt = [ev.clientX, ev.clientY]; return; }
     const v = this.h.view(); if (!v) return;
     this.downAt = [ev.clientX, ev.clientY];
     const m = modeOf(this.tool);
     if (m === 'area' && this.tool.k !== 'plot' && !this.pts.length) {
-      // (an area tool: a drag makes a rectangle)
+      // (an area tool: a drag makes a rectangle; begun on a roof, it's drawn up there)
+      this.roof = this.roofAt(ev.clientX, ev.clientY);
+      if (this.roof) this.h.hint(`On ${this.roof.name}'s roof: what you draw cuts its top floor (a terrace or a court). Pull it deeper by its handles, or make it an Add in Parts.`);
       const g = this.snap(ev.clientX, ev.clientY, ev);
       if (g) { this.drag = { kind: 'rect', from: g, to: g }; v.controls.enabled = false; }
       return;
@@ -561,7 +640,7 @@ export class CanvasEdit {
       const P = fb.form.plan.pts, n = P.length;
       for (let i = 0; i < n; i++) {
         const [x, z] = toWorld(fb, P[i][0], P[i][1]), [qx, qy] = v.toScreen(x, 0, z);
-        if (Math.hypot(qx - sx, qy - sy) < SNAP_PX + 2) { v.controls.enabled = false; this.selPt = { id: fb.id, i }; this.drag = { kind: 'plan', id: fb.id, i, moved: false, plan: { pts: P.map((q) => [...q] as Pt), sharp: fb.form.plan.sharp } }; this.draw(); return; }
+        if (Math.hypot(qx - sx, qy - sy) < SNAP_PX + 2) { v.controls.enabled = false; this.selPt = { id: fb.id, i }; this.drag = { kind: 'plan', id: fb.id, i, moved: false, plan: { pts: P.map((q) => [...q] as Pt), sharp: fb.form.plan.sharp }, from: [P[i][0], P[i][1]] }; this.draw(); return; }
       }
       for (let i = 0; i < n; i++) {
         const a = P[i], b = P[(i + 1) % n], [x, z] = toWorld(fb, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), [qx, qy] = v.toScreen(x, 0, z);
@@ -571,7 +650,7 @@ export class CanvasEdit {
           sh?.splice(i + 1, 0, !!(sh[i] && sh[(i + 1) % n]));
           const pts = [...P.map((q) => [...q] as Pt)]; pts.splice(i + 1, 0, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
           this.setForm(fb.id, (f) => ({ ...f, plan: { pts, ...(sh ? { sharp: sh } : {}) }, keys: f.keys.map((k) => (k.plan ? { ...k, plan: undefined } : k)) }));
-          this.selPt = { id: fb.id, i: i + 1 }; this.drag = { kind: 'plan', id: fb.id, i: i + 1, moved: true, plan: { pts, sharp: sh } }; this.draw();
+          this.selPt = { id: fb.id, i: i + 1 }; this.drag = { kind: 'plan', id: fb.id, i: i + 1, moved: true, plan: { pts, sharp: sh }, from: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; this.draw();
           return;
         }
       }
@@ -597,6 +676,7 @@ export class CanvasEdit {
   private pickedForm(): (ProBuilding & { form: Form }) | null {
     const pk = this.h.picked();
     if (pk?.k !== 'building' || this.tool.k !== 'select' || this.h.readOnly()) return null;
+    if (this.h.shapingId && this.h.shapingId() !== pk.id) return null;
     const b = this.h.p().scheme?.buildings.find((x) => x.id === pk.id);
     return b?.form && b.form.plan.pts.length >= 3 ? (b as ProBuilding & { form: Form }) : null;
   }
@@ -642,12 +722,8 @@ export class CanvasEdit {
     if (d?.kind === 'rect') {
       // (a snap pulls the far corner onto an edge or a corner; but where that would fold the box flat, the side the
       // pointer has opened up under 1 m, as onto the line its first corner is on, that side keeps the pointer's)
-      const g = this.snap(ev.clientX, ev.clientY, ev, { from: false }), raw = v.groundAt(ev.clientX, ev.clientY);
-      if (g) {
-        const to: Pt = [g[0], g[1]];
-        if (raw) for (const i of [0, 1]) if (Math.abs(to[i] - d.from[i]) < 1 && Math.abs(raw[i] - d.from[i]) >= 1) to[i] = raw[i];
-        d.to = to; this.draw();
-      }
+      const g = this.snap(ev.clientX, ev.clientY, ev, { from: false }), raw = v.groundAt(ev.clientX, ev.clientY, this.planeY);
+      if (g) { d.to = this.twoClick() === 'circle' ? g : this.keepOpen(d.from, g, raw); this.draw(); }
       return;
     }
     if (d?.kind === 'plan') {
@@ -655,8 +731,33 @@ export class CanvasEdit {
       // (the drag keeps its own copy of the plan: the next move builds on it, not on a render yet to come)
       const extra: number[] = [];
       d.plan.pts.forEach((q, i) => { if (i !== d.i) extra.push(...toWorld(b, q[0], q[1])); });
-      const g = this.snap(ev.clientX, ev.clientY, ev, { ex: d.id, extra, from: false }); if (!g) return;
-      const [lx, lz] = toLocal(b, g[0], g[1]);
+      const g0 = this.snap(ev.clientX, ev.clientY, ev, { ex: d.id, extra, from: false }); if (!g0) return;
+      let [lx, lz] = toLocal(b, g0[0], g0[1]);
+      // (SketchUp's inference: square with the corners either side, along the building's own two ways, so its walls
+      // stay square as a corner moves. A corner or an edge of something else, which the snap took, comes first)
+      if (this.snapOn && !ev.altKey && this.why !== 'corner' && this.why !== 'on the edge') {
+        const raw = v.groundAt(ev.clientX, ev.clientY);
+        if (raw) {
+          const [rx, rz] = toLocal(b, raw[0], raw[1]), n = d.plan.pts.length, nb = [d.plan.pts[(d.i + n - 1) % n], d.plan.pts[(d.i + 1) % n]];
+          // (how many metres the snap's reach is here)
+          const s0 = v.toScreen(raw[0], 0, raw[1]), s1 = v.toScreen(raw[0] + 1, 0, raw[1]), tol = SNAP_PX / Math.max(0.5, Math.hypot(s1[0] - s0[0], s1[1] - s0[1]));
+          let bx = tol, bz = tol, qx: Pt | null = null, qz: Pt | null = null;
+          for (const q of nb) {
+            if (Math.abs(rx - q[0]) < bx) { bx = Math.abs(rx - q[0]); qx = q; }
+            if (Math.abs(rz - q[1]) < bz) { bz = Math.abs(rz - q[1]); qz = q; }
+          }
+          // (both ways onto the same corner would fold the wall between them flat: only the nearer holds)
+          if (qx && qx === qz) { if (bx <= bz) qz = null; else qx = null; }
+          if (qx || qz) {
+            const g = this.gridAt(raw[0], raw[1]);
+            lx = qx ? qx[0] : Math.round(rx / g) * g; lz = qz ? qz[1] : Math.round(rz / g) * g;
+            const at = toWorld(b, lx, lz), guide: number[] = [];
+            for (const q of [qx, qz]) if (q) { const w = toWorld(b, q[0], q[1]); guide.push(w[0], w[1], at[0], at[1]); }
+            this.guide = guide; this.hotPt = [at[0], at[1]];
+            this.why = qx && qz ? 'square with both corners' : 'square with the next corner';
+          }
+        }
+      }
       d.moved = true;
       d.plan = { ...d.plan, pts: d.plan.pts.map((q, i) => (i === d.i ? [r2(lx), r2(lz)] as Pt : q)) };
       const plan = { pts: d.plan.pts, ...(d.plan.sharp ? { sharp: d.plan.sharp } : {}) };
@@ -693,7 +794,8 @@ export class CanvasEdit {
       return;
     }
     if (modeOf(this.tool)) {
-      this.hover = this.snap(ev.clientX, ev.clientY, ev);
+      this.hover = this.snap(ev.clientX, ev.clientY, ev, this.twoClick() === 'rect' ? { from: false } : {});
+      if (this.hover && this.twoClick() === 'rect' && this.pts.length === 2) this.hover = this.keepOpen([this.pts[0], this.pts[1]], this.hover, v.groundAt(ev.clientX, ev.clientY, this.planeY));
       this.ghost = [];
       if (this.hover && this.tool.k === 'template') {
         const bs = placeTemplate(this.tool.id, this.hover, this.h.e());
@@ -728,13 +830,11 @@ export class CanvasEdit {
       return;
     }
     if (d && d.kind !== 'rect') { this.guide = []; this.hotPt = null; this.draw(); }
+    if (d?.kind === 'plan' && d.moved) { const q = d.plan.pts[d.i]; this.lastCorner = { id: d.id, i: d.i, from: d.from, to: [q[0], q[1]] }; }
     if (d?.kind === 'rect') {
-      if (!click && Math.abs(d.to[0] - d.from[0]) > 1 && Math.abs(d.to[1] - d.from[1]) > 1) {
-        const [ax, az] = d.from, [bx, bz] = d.to;
-        this.pts = [ax, az, bx, az, bx, bz, ax, bz];
-        this.finish();
-        return;
-      }
+      const [w, dd] = this.rectSize(d.from, d.to), r = Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1]);
+      if (!click && this.twoClick() === 'circle' && r >= 1.5) { this.pts = this.circleBox(d.from, r); this.finish(); return; }
+      if (!click && this.twoClick() !== 'circle' && w > 1 && dd > 1) { this.pts = this.rectFrom(d.from, d.to); this.finish(); return; }
       // (a drag that came out thinner than a metre: said, and still ready for another; a click: the first corner)
       if (!click) { this.h.toast?.('Too thin to be an area: drag at least 1 m each way, or click its corners. Esc to stop.'); this.draw(); v.controls.enabled = true; return; }
       this.pts = [...d.from]; this.draw();
@@ -754,8 +854,17 @@ export class CanvasEdit {
       return;
     }
     if (!m || !click) { if (m) v.controls.enabled = true; return; }
-    const g = this.snap(ev.clientX, ev.clientY, ev); if (!g) return;
+    const tc = this.twoClick();
+    const g = this.snap(ev.clientX, ev.clientY, ev, tc === 'rect' ? { from: false } : {}); if (!g) return;
     if (m === 'point') { this.pts = g; this.finish(); return; }
+    // (a rectangle's opposite corner, a circle's edge: it's done)
+    if (tc && this.pts.length === 2) {
+      const a: Pt = [this.pts[0], this.pts[1]], b = tc === 'rect' ? this.keepOpen(a, g, v.groundAt(ev.clientX, ev.clientY, this.planeY)) : g;
+      const [w, dd] = this.rectSize(a, b), r = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (tc === 'rect' ? w < 1 || dd < 1 : r < 1.5) { this.h.toast?.(tc === 'rect' ? 'Too thin: move the far corner at least 1 m each way. Esc to stop.' : 'Too small: move the edge at least 1.5 m out. Esc to stop.'); v.controls.enabled = true; return; }
+      this.pts = tc === 'rect' ? this.rectFrom(a, b) : this.circleBox(a, r);
+      this.finish(); v.controls.enabled = true; return;
+    }
     // closing an outline on its first corner
     if (m === 'area' && this.pts.length >= 6 && Math.hypot(g[0] - this.pts[0], g[1] - this.pts[1]) < 0.01) { this.finish(); return; }
     if (this.tool.k === 'measure' && !this.pts.length) this.measured = [];
@@ -767,6 +876,26 @@ export class CanvasEdit {
   private key(ev: KeyboardEvent) {
     const t = ev.target instanceof HTMLElement ? ev.target : null;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || t.closest('[role="combobox"],[role="listbox"],[role="dialog"],[role="radiogroup"],[role="menu"],svg'))) return;
+    // (a corner just dragged: a distance typed moves it exactly that far, from where it began)
+    const lc = this.lastCorner;
+    if (lc && this.tool.k === 'select' && !this.h.readOnly() && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      const eat = () => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+      const say = () => this.h.readout?.(this.typed ? { text: this.typed, sub: 'm from where it was · Enter', x: this.lastXY[0], y: this.lastXY[1], typed: true } : null);
+      if (/^[0-9.]$/.test(ev.key) || (ev.key === '-' && !this.typed)) { eat(); this.typed += ev.key; say(); return; }
+      if (this.typed && ev.key === 'Backspace') { eat(); this.typed = this.typed.slice(0, -1); say(); return; }
+      if (this.typed && ev.key === 'Escape') { eat(); this.typed = ''; say(); return; }
+      if (this.typed && ev.key === 'Enter') {
+        eat();
+        const L = parseFloat(this.typed); this.typed = ''; say();
+        const dx = lc.to[0] - lc.from[0], dz = lc.to[1] - lc.from[1], D = Math.hypot(dx, dz);
+        if (!Number.isFinite(L) || D < 1e-6) { this.h.toast?.('That isn’t a distance'); return; }
+        const q: Pt = [r2(lc.from[0] + (dx / D) * L), r2(lc.from[1] + (dz / D) * L)];
+        this.setForm(lc.id, (f) => ({ ...f, plan: { ...f.plan, pts: f.plan.pts.map((p, i) => (i === lc.i ? q : p)) }, keys: f.keys.map((k) => (k.plan ? { ...k, plan: undefined } : k)) }));
+        this.lastCorner = { ...lc, to: q }; this.draw();
+        return;
+      }
+      if (ev.key !== 'Shift') { this.lastCorner = null; this.typed = ''; }
+    }
     // (the measurements box: a number typed while drawing, until Enter or Escape)
     const drawing = modeOf(this.tool) && this.pts.length >= 2 && !this.h.readOnly();
     if (drawing && !ev.ctrlKey && !ev.metaKey && !ev.altKey && (/^[0-9.,x×-]$/.test(ev.key) || (ev.key === ' ' && this.typed))) { ev.preventDefault(); ev.stopImmediatePropagation(); this.typed += ev.key; this.tell(); return; }
@@ -774,7 +903,7 @@ export class CanvasEdit {
     if (this.typed && ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); this.typed = ''; this.tell(); return; }
     if (this.typed && ev.key === 'Enter') { ev.preventDefault(); ev.stopImmediatePropagation(); this.applyTyped(); this.tell(); return; }
     if (ev.key === 'Escape' && this.tool.k === 'measure' && this.measured.length && !this.pts.length) { ev.stopImmediatePropagation(); this.measured = []; this.draw(); this.tell(); return; }
-    if (ev.key === 'Escape' && (this.tool.k !== 'select' || this.pts.length)) { ev.stopPropagation(); if (this.pts.length) { this.pts = []; this.draw(); } else this.h.done(); return; }
+    if (ev.key === 'Escape' && (this.tool.k !== 'select' || this.pts.length)) { ev.stopPropagation(); if (this.pts.length) { this.pts = []; if (this.roof) { this.roof = null; this.h.hint(this.hintFor()); } this.draw(); } else this.h.done(); return; }
     if (ev.key === 'Enter' && this.pts.length) { ev.preventDefault(); this.finish(); return; }
     if (ev.key === 'Backspace' && this.pts.length) { ev.preventDefault(); this.pts.splice(-2); this.draw(); return; }
     const pk = this.h.picked();
@@ -812,7 +941,9 @@ export class CanvasEdit {
     this.draw(); this.tell();
   }
   private finish() {
-    const t = this.tool, P = this.pts, p = this.h.p(), e = this.h.e();
+    const roof = this.roof; this.roof = null;
+    const t0 = this.tool, t: Tool = roof && t0.k === 'mass' && !t0.into ? { ...t0, into: { id: roof.id, op: 'cut' } } : t0;
+    const P = this.pts, p = this.h.p(), e = this.h.e();
     this.pts = []; this.hover = null; this.ghost = []; this.guide = []; this.hotPt = null;
     const m = modeOf(t);
     const ok = m === 'point' ? P.length >= 2 : m === 'line' ? P.length >= 4 : P.length >= 6;
@@ -835,12 +966,15 @@ export class CanvasEdit {
       // (into a building: the shape or the footprint as one of its parts, all its floors up)
       const s = own(p, e), tb = s.buildings.find((x) => x.id === t.into!.id);
       if (tb?.form) {
-        const c = isDrawn(t.shape) ? drawnPart(tb.form, tb, t.shape, P, t.into.op) : shapePart(tb.form, t.shape, t.into.op, toLocal(tb, P[0], P[1]));
+        const c0 = isDrawn(t.shape) ? drawnPart(tb.form, tb, t.shape, P, t.into.op) : shapePart(tb.form, t.shape, t.into.op, toLocal(tb, P[0], P[1]));
+        // (drawn on its roof: its top floor only)
+        const top = floorsOfForm(tb.form), c = c0 && roof ? { ...c0, from: 1, to: 1, lo: top, hi: top } : c0;
         if (c) {
           const form = { ...tb.form, carves: [...tb.form.carves, c] };
           this.h.up({ scheme: { ...s, buildings: s.buildings.map((x) => (x.id === tb.id ? { ...x, form } : x)) } });
-          this.h.pick({ k: 'building', id: tb.id });
-          this.h.toast?.(`${partName(form, c)}: a part of ${tb.name ?? 'the building'}. Drag its middle to move it, its edges to size it; Parts lists it.`);
+          this.h.pick({ k: 'building', id: tb.id }); this.h.shape?.(tb.id);
+          if (roof) this.h.toast?.(`${partName(form, c)}: cut from ${tb.name ?? 'the building'}'s top floor. Drag its lower handle down to cut deeper; Parts can make it an Add.`);
+          else this.h.toast?.(`${partName(form, c)}: a part of ${tb.name ?? 'the building'}. Drag its middle to move it, its edges to size it; Parts lists it.`);
         } else { this.tooSmall(); return; }
       }
     } else if (t.k === 'mass') {
@@ -895,16 +1029,19 @@ export class CanvasEdit {
   draw() {
     const v = this.h.view(); if (!v) return;
     const o: Overlay = { lines: [], dashed: [], points: [], hot: [] };
-    const P = this.drag?.kind === 'rect' ? (() => { const d = this.drag as { from: Pt; to: Pt }, [ax, az] = d.from, [bx, bz] = d.to; return [ax, az, bx, az, bx, bz, ax, bz]; })() : this.pts;
-    for (let i = 0; i + 3 < P.length; i += 2) o.lines!.push(P[i], 0.1, P[i + 1], P[i + 2], 0.1, P[i + 3]);
-    if (this.drag?.kind === 'rect' && P.length >= 8) o.lines!.push(P[6], 0.1, P[7], P[0], 0.1, P[1]);
-    if (this.hover && this.pts.length >= 2) o.dashed!.push(P[P.length - 2], 0.1, P[P.length - 1], this.hover[0], 0.1, this.hover[1]);
-    for (let i = 0; i + 1 < P.length; i += 2) o.points!.push(P[i], 0.1, P[i + 1]);
-    if (this.hover && modeOf(this.tool)) o.hot!.push(this.hover[0], 0.1, this.hover[1]);
+    // (a drag's rectangle, or a rectangle or circle between its two clicks: drawn whole, following the pointer)
+    const live = this.drag?.kind === 'rect' ? this.liveShape(this.drag.from, this.drag.to) : this.twoClick() && this.pts.length === 2 && this.hover ? this.liveShape([this.pts[0], this.pts[1]], this.hover) : null;
+    const P = live ?? this.pts, Y = this.planeY + 0.1;
+    for (let i = 0; i + 3 < P.length; i += 2) o.lines!.push(P[i], Y, P[i + 1], P[i + 2], Y, P[i + 3]);
+    if (live && P.length >= 6) o.lines!.push(P[P.length - 2], Y, P[P.length - 1], P[0], Y, P[1]);
+    if (this.hover && this.pts.length >= 2 && !live) o.dashed!.push(P[P.length - 2], Y, P[P.length - 1], this.hover[0], Y, this.hover[1]);
+    if (live && this.twoClick() === 'circle') { const c = this.drag?.kind === 'rect' ? this.drag.from : [this.pts[0], this.pts[1]]; o.points!.push(c[0], Y, c[1]); }
+    else for (let i = 0; i + 1 < P.length; i += 2) o.points!.push(P[i], Y, P[i + 1]);
+    if (this.hover && modeOf(this.tool)) o.hot!.push(this.hover[0], Y, this.hover[1]);
     for (const r of this.ghost) for (let i = 0; i + 1 < r.length; i += 2) { const j = (i + 2) % r.length; o.lines!.push(r[i], 0.15, r[i + 1], r[j], 0.15, r[j + 1]); }
     // the snap: its guide and the point it took
-    for (let i = 0; i + 3 < this.guide.length; i += 4) o.dashed!.push(this.guide[i], 0.12, this.guide[i + 1], this.guide[i + 2], 0.12, this.guide[i + 3]);
-    if (this.hotPt && !(this.hover && modeOf(this.tool))) o.hot!.push(this.hotPt[0], 0.12, this.hotPt[1]);
+    for (let i = 0; i + 3 < this.guide.length; i += 4) o.dashed!.push(this.guide[i], Y + 0.02, this.guide[i + 1], this.guide[i + 2], Y + 0.02, this.guide[i + 3]);
+    if (this.hotPt && !(this.hover && modeOf(this.tool))) o.hot!.push(this.hotPt[0], Y + 0.02, this.hotPt[1]);
     // a formed building's plan: its points, and a small + in the middle of each edge
     const fb = this.pickedForm();
     if (fb) {

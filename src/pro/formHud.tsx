@@ -18,6 +18,8 @@ import { edgeNormal, floorsOfForm, NEW_SPACES, newSpace, OP_LABEL, OP_TIP, partN
 import { byUse } from '../doc/uses';
 import { keyAt, keyed, keysOf, previewFloors, sortedKeys, spanTo, yOfT } from './silhouette';
 import { usePins, type Tx } from './hud';
+import { useVcb } from './vcb';
+import type { Typed } from './typed';
 import { own, type CanvasEdit, type Picked } from './edit';
 import type { Evaluated } from './evaluate';
 import type { ProBuilding, ProProject } from './project';
@@ -31,6 +33,10 @@ import type { RoofKind, SkinPattern } from './form';
 
 type W3 = [number, number, number];
 const r2 = (x: number) => Math.round(x * 100) / 100;
+/** a length or angle for the measurements box */
+const fm = (x: number) => String(Math.round(x * 10) / 10);
+/** what a number typed for a handle means, by the handle's key */
+const hintOf = (key: string) => key.startsWith('pm') ? 'm moved' : /^c(from|to)/.test(key) ? 'floor' : /^[evw]\d/.test(key) ? 'm out (− in)' : key[0] === 's' ? 'm wide' : key[0] === 'l' ? 'm moved' : '° turned';
 /** a use's colour on the strip */
 const USE_COLOR: Record<BuildingUse, string> = byUse('color');
 
@@ -41,6 +47,17 @@ const bboxOf = (r: number[]) => { let a = Infinity, b = -Infinity, c = Infinity,
 const through = (k: KeyFloor, x: number, z: number): [number, number] => { const o = keyed([x, z], k); return [o[0], o[1]]; };
 /** a local point taken back through a key's turn and shift (not its scale) */
 const unturn = (k: KeyFloor, x: number, z: number): [number, number] => { const a = (-k.rot * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a), X = x - k.dx, Z = z - k.dz; return [X * c - Z * s, X * s + Z * c]; };
+
+/** An edge pushed out (or pulled in, negative) along its normal, SketchUp's push/pull on a wall: both its ends move
+ *  together and the walls either side stretch to meet it. On the plan itself ('plan'), a part or a space. A plan's
+ *  edit clears the keys' own plans, as dragging its corners does. */
+function pushedIn(f: Form, list: 'plan' | 'carves' | 'spaces', id: string, i: number, d: number): Form {
+  if (list === 'plan') return { ...f, plan: pushEdge({ ring: f.plan }, i, d).ring, keys: f.keys.map((k) => (k.plan ? { ...k, plan: undefined } : k)) };
+  if (list === 'spaces') return { ...f, spaces: (f.spaces ?? []).map((x) => (x.id === id ? pushEdge(x, i, d) : x)) };
+  return { ...f, carves: f.carves.map((x) => (x.id === id ? pushEdge(x, i, d) : x)) };
+}
+/** a plan with no more corners than this gets a handle on each wall (a circle's many don't) */
+const WALLS_MAX = 12;
 
 /** where a part's edge handles sit: halfway up it */
 const faceT = (c: Carve, n: number) => { const [a, b] = partT(c, n); return (a + b) / 2; };
@@ -64,15 +81,21 @@ export function usePop(root: { current: HTMLElement | null }) {
 
 interface Props {
   view: ProView | null; edit: CanvasEdit | null; p: ProProject; e: Evaluated; picked: Picked; tx: Tx;
+  /** open for shaping: the rings, parts, spaces and uses show only then */
+  shaping: boolean;
   live: boolean; readOnly: boolean; xray: number | null; setXray: (n: number | null) => void; toast: (s: string) => void;
 }
-type FDrag =
+type FDrag = (
   | { k: 's' | 'l' | 'r'; i: number; base: ProProject; e: Evaluated; f: Form; last?: number; acc?: number; timer: number; pending: Form | null; changed?: boolean }
   | { k: 'cut'; id: string; end: 'from' | 'to'; base: ProProject; e: Evaluated; f: Form; timer: number; pending: Form | null; changed?: boolean; s0: number; s1: number }
-  | { k: 'face'; list: 'carves' | 'spaces'; id: string; i: number; y: number; t: number; base: ProProject; e: Evaluated; f: Form; timer: number; pending: Form | null; changed?: boolean }
-  | { k: 'pmove'; id: string; y: number; t: number; x0: number; z0: number; base: ProProject; e: Evaluated; f: Form; timer: number; pending: Form | null; changed?: boolean };
+  | { k: 'face'; list: 'plan' | 'carves' | 'spaces'; id: string; i: number; y: number; t: number; base: ProProject; e: Evaluated; f: Form; timer: number; pending: Form | null; changed?: boolean }
+  | { k: 'pmove'; id: string; y: number; t: number; x0: number; z0: number; base: ProProject; e: Evaluated; f: Form; timer: number; pending: Form | null; changed?: boolean }
+) & {
+  /** what it measures, for the measurements box; the way a move or lean went (unit, local), for a typed distance */
+  meas?: string; dir?: [number, number];
+};
 
-export function FormHud({ view, edit, p, e, picked, tx, live, readOnly, xray, setXray, toast }: Props) {
+export function FormHud({ view, edit, p, e, picked, shaping, tx, live, readOnly, xray, setXray, toast }: Props) {
   const { root, at, box, ref, spans, span } = usePins(view);
   const [pv, setPv] = useState<Form | null>(null);
   const [usesPv, setUsesPv] = useState<Form['uses'] | null>(null);
@@ -99,7 +122,7 @@ export function FormHud({ view, edit, p, e, picked, tx, live, readOnly, xray, se
   const W = (x: number, z: number, y: number): W3 => { const [X, Z] = toWorld(saved!, x, z); return [X, y, Z]; };
   const ringKey = f && saved ? JSON.stringify([f.plan, f.keys, f.ease, f.uses, f.carves, f.levels, saved.spine, show, focusPart]) : '';
   useEffect(() => {
-    if (!edit || !f || !saved || !show || xray !== null) return;
+    if (!edit || !f || !saved || !show || !shaping || xray !== null) return;
     const L: number[] = [];
     for (const k of keys) {
       const y = yOfT(fl, k.t), r = keyed(plan, k);
@@ -123,7 +146,7 @@ export function FormHud({ view, edit, p, e, picked, tx, live, readOnly, xray, se
     edit.decor = pv ? { dashed: [...L, ...dash], lines: solid } : { lines: [...L, ...solid], dashed: dash };
     edit.draw();
     return () => { edit.decor = null; edit.draw(); };
-  }, [ringKey, edit, !!pv, xray === null]);
+  }, [ringKey, edit, !!pv, xray === null, shaping]);
   useEffect(() => {
     if (!dragging) return;
     const k = (ev: KeyboardEvent) => { if (ev.key === 'Escape' && drag.current) { ev.stopImmediatePropagation(); clearTimeout(drag.current.timer); drag.current = null; setDragging(null); setPv(null); setUsesPv(null); tx.cancel(); } };
@@ -132,6 +155,10 @@ export function FormHud({ view, edit, p, e, picked, tx, live, readOnly, xray, se
   }, [dragging]);
   // (a new building picked: nothing of the last one's is kept)
   useEffect(() => { setPv(null); setUsesPv(null); setOpen(null); }, [picked && 'id' in picked ? picked.id : null]);
+  // (the measurements box: a number typed makes the drag in hand, or the last one, exact. Only a drag of the view's
+  // handles: the uses strip and the X-ray scrubber aren't measured)
+  const [meas, setMeas] = useState<string | null>(null);
+  const vb = useVcb<string, FDrag>({ dragging: drag.current ? dragging : null, pid: picked?.k === 'building' ? picked.id : null, toast });
 
   if (!show || !br || !saved) { at.current.clear(); box.current = []; spans.current.clear(); return <div class="hud" ref={root} />; }
 
@@ -172,11 +199,18 @@ export function FormHud({ view, edit, p, e, picked, tx, live, readOnly, xray, se
       }
     }
   }
+  if (f && xray === null && f.plan.pts.length <= WALLS_MAX) {
+    const k = keyAt(f, 0.5), y = yOfT(fl, 0.5), P = f.plan.pts;
+    P.forEach((a, i) => { const b = P[(i + 1) % P.length], [x, z] = through(k, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); A.push([`w${i}`, W(x, z, y)]); });
+  }
   for (const s of f && xray === null ? (f.spaces ?? []) : []) {
     if (s.off || s.ring.pts.length > 12) continue;
     const t = spaceT(s, fl.length), k = keyAt(f!, t), P = s.ring.pts;
     P.forEach((a, i) => { const b = P[(i + 1) % P.length], [x, z] = through(k, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); A.push([`v${i}${s.id}`, W(x, z, yOfT(fl, t))]); });
   }
+  const vk = (drag.current ? dragging : null) ?? vb.lastK;
+  const vAt = vk ? A.find(([key]) => key === vk)?.[1] : undefined;
+  if (vAt) A.push(['vcb', vAt]);
   at.current = new Map(A);
   box.current = br.quads.flatMap((q) => { const o: W3[] = []; for (let i = 0; i + 1 < q.length; i += 2) o.push([q[i], 0, q[i + 1]], [q[i], br.height, q[i + 1]]); return o; });
   const S = new Map<string, { a: W3; b: W3; side: 1 | -1 }>();
@@ -190,15 +224,15 @@ export function FormHud({ view, edit, p, e, picked, tx, live, readOnly, xray, se
     if (d.k === 'face') {
       // (the pointer on the level halfway up the part, taken back through that floor's turn, shift and scale and
       // the part's drift: how far past the edge's middle, along its normal)
-      const c: Carve | Space | undefined = d.list === 'spaces' ? d.f.spaces?.find((x) => x.id === d.id) : d.f.carves.find((x) => x.id === d.id); if (!c) return null;
+      const c: Carve | Space | { ring: Form['plan'] } | undefined = d.list === 'plan' ? { ring: d.f.plan } : d.list === 'spaces' ? d.f.spaces?.find((x) => x.id === d.id) : d.f.carves.find((x) => x.id === d.id); if (!c) return null;
       const g = v.groundAt(ev.clientX, ev.clientY, d.y); if (!g) return null;
       const k = keyAt(d.f, d.t), [qx, qz] = toLocal(saved, g[0], g[1]), [ux, uz] = unturn(k, qx, qz), [ddx, ddz] = 'path' in c ? drift(c.path, d.t) : [0, 0];
       const lx = ux / (k.sx || 1) - ddx, lz = uz / (k.sz || 1) - ddz;
       const P = c.ring.pts, a = P[d.i], b = P[(d.i + 1) % P.length], [nx, nz] = edgeNormal(c, d.i);
       const step = ev.altKey ? 0.1 : 0.5, dist = Math.round(((lx - (a[0] + b[0]) / 2) * nx + (lz - (a[1] + b[1]) / 2) * nz) / step) * step;
+      d.meas = `${dist > 0 ? '+' : dist < 0 ? '−' : ''}${fm(Math.abs(dist))} m`;
       if (Math.abs(dist) < 1e-6) return d.f;
-      if (d.list === 'spaces') return { ...d.f, spaces: (d.f.spaces ?? []).map((x) => (x.id === d.id ? pushEdge(x, d.i, dist) : x)) };
-      return { ...d.f, carves: d.f.carves.map((x) => (x.id === d.id ? pushEdge(x, d.i, dist) : x)) };
+      return pushedIn(d.f, d.list, d.id, d.i, dist);
     }
     if (d.k === 'pmove') {
       // (the pointer on the level halfway up the part, back through that floor's turn and scale: how far from where
@@ -207,6 +241,7 @@ export function FormHud({ view, edit, p, e, picked, tx, live, readOnly, xray, se
       const k = keyAt(d.f, d.t), [qx, qz] = toLocal(saved, g[0], g[1]), [ux, uz] = unturn(k, qx, qz);
       const lx = ux / (k.sx || 1), lz = uz / (k.sz || 1), step = ev.altKey ? 0.1 : 0.5;
       const dx = Math.round((lx - d.x0) / step) * step, dz = Math.round((lz - d.z0) / step) * step;
+      { const L = Math.hypot(dx, dz); d.meas = `${fm(L)} m`; if (L) d.dir = [dx / L, dz / L]; }
       if (!dx && !dz) return d.f;
       return { ...d.f, carves: d.f.carves.map((x) => (x.id === d.id ? movedPart(x, dx, dz) : x)) };
     }
@@ -215,7 +250,9 @@ export function FormHud({ view, edit, p, e, picked, tx, live, readOnly, xray, se
       const t = Math.min(1, Math.max(0, (d.s0 - ev.clientY) / (d.s0 - d.s1 || 1)));
       const c = d.f.carves.find((x) => x.id === d.id); if (!c) return null;
       const n = previewFloors(d.f).length;
-      return { ...d.f, carves: d.f.carves.map((x) => (x.id === d.id ? spanTo(x, d.end, r2(t), n) : x)) };
+      const nc = spanTo(c, d.end, r2(t), n);
+      d.meas = `floor ${partSpan(nc, n)[d.end === 'from' ? 0 : 1]}`;
+      return { ...d.f, carves: d.f.carves.map((x) => (x.id === d.id ? nc : x)) };
     }
     const k = ks[d.i]; if (!k) return null;
     const y = yOfT(previewFloors(d.f), k.t), g = v.groundAt(ev.clientX, ev.clientY, y); if (!g) return null;
@@ -225,24 +262,61 @@ export function FormHud({ view, edit, p, e, picked, tx, live, readOnly, xray, se
       const s = Math.max(0.15, Math.min(4, Math.round((ux / (Math.abs(base) > 0.5 ? base : hw0)) * 100) / 100));
       if (!ev.shiftKey) k.sz = r2(k.sz * (s / (k.sx || 1)));
       k.sx = s;
+      d.meas = `${fm((bb.x1 - bb.x0) * s)} m wide`;
     } else if (d.k === 'l') {
       // (its middle where the pointer is: the shift the key needs for that)
       const g0 = alt ? 0.1 : 0.5, [mx, mz] = through({ ...k, dx: 0, dz: 0 }, bb.cx, bb.cz);
       k.dx = Math.round((qx - mx) / g0) * g0; k.dz = Math.round((qz - mz) / g0) * g0;
       k.dx = Math.round(k.dx * 10) / 10; k.dz = Math.round(k.dz * 10) / 10;
+      { const b0 = d.f.keys[d.i], ex = k.dx - b0.dx, ez = k.dz - b0.dz, L = Math.hypot(ex, ez); d.meas = `${fm(L)} m`; if (L) d.dir = [ex / L, ez / L]; }
     } else {
       const [mx, mz] = through(k, bb.cx, bb.cz), a = (Math.atan2(qz - mz, qx - mx) * 180) / Math.PI;
       if (d.last === undefined) { d.last = a; d.acc = k.rot; }
       let da = a - d.last; da = ((da + 540) % 360) - 180; d.last = a; d.acc = (d.acc ?? 0) + da;
       k.rot = alt ? Math.round(d.acc) : Math.round(d.acc / 5) * 5;
+      d.meas = `${fm(k.rot - d.f.keys[d.i].rot)}°`;
     }
     return { ...d.f, keys: ks };
+  };
+  /** a drag made exact: the value typed for its handle, from the form as the drag found it */
+  const typedForm = (d: FDrag, t: Typed): Form | null => {
+    const v = t.v;
+    if (d.k === 'face') return pushedIn(d.f, d.list, d.id, d.i, v);
+    if (d.k === 'pmove') { const u = d.dir ?? [1, 0]; return { ...d.f, carves: d.f.carves.map((x) => (x.id === d.id ? movedPart(x, r2(u[0] * v), r2(u[1] * v)) : x)) }; }
+    if (d.k === 'cut') {
+      const n = previewFloors(d.f).length, at = Math.round(v); if (n <= 1 || at < 1 || at > n) return null;
+      return { ...d.f, carves: d.f.carves.map((x) => (x.id === d.id ? spanTo(x, d.end, (at - 1) / (n - 1), n) : x)) };
+    }
+    const ks = d.f.keys.map((k) => ({ ...k })), k = ks[d.i]; if (!k) return null;
+    if (d.k === 's') {
+      const w = bb.x1 - bb.x0; if (!(v > 0) || !(w > 0)) return null;
+      const sc = Math.max(0.15, Math.min(4, v / w));
+      k.sz = Math.round(k.sz * (sc / (k.sx || 1)) * 1e4) / 1e4; k.sx = Math.round(sc * 1e4) / 1e4;
+    } else if (d.k === 'l') { const u = d.dir ?? [1, 0]; k.dx = r2(k.dx + u[0] * v); k.dz = r2(k.dz + u[1] * v); }
+    else k.rot = k.rot + v;
+    return { ...d.f, keys: ks };
+  };
+  const labelOf = (d: FDrag) => (d.k === 's' ? 'Width' : d.k === 'l' ? 'Lean' : d.k === 'r' ? 'Twist' : d.k === 'face' ? (d.list === 'plan' ? 'Wall' : d.list === 'spaces' ? 'Space' : 'Part') : d.k === 'pmove' ? 'Move part' : 'Part height');
+  vb.enter.current = (t) => {
+    const d = drag.current, src = d ?? vb.last.current; if (!src) return;
+    const nf = typedForm(src, t); if (!nf) { toast('That value doesn’t fit'); return; }
+    const o = withB(src.base, src.e, (b) => withForm(b, nf));
+    if (d) {
+      // (typed mid-drag: the drag ends at that value)
+      const key = dragging;
+      clearTimeout(d.timer); tx.live(o); drag.current = null; setDragging(null); setPv(null); setMeas(null);
+      tx.commit(`${labelOf(d)} · ${name}`);
+      if (key) vb.arm(key, d);
+      return;
+    }
+    if (tx.amend) tx.amend(o); else once(o);
   };
   const flush = () => { const d = drag.current; if (d?.pending) { tx.live(withB(d.base, d.e, (b) => withForm(b, d.pending!))); d.pending = null; d.changed = true; } };
   const start = (d: FDrag, ev: PointerEvent) => {
     ev.preventDefault(); ev.stopPropagation();
     (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
-    drag.current = d; tx.begin(); setDragging(d.k === 'cut' ? `c${d.end}${d.id}` : d.k === 'face' ? `${d.list === 'spaces' ? 'v' : 'e'}${d.i}${d.id}` : d.k === 'pmove' ? `pm${d.id}` : `${d.k}${d.i}`);
+    vb.forget(); setMeas(null);
+    drag.current = d; tx.begin(); setDragging(d.k === 'cut' ? `c${d.end}${d.id}` : d.k === 'face' ? `${d.list === 'plan' ? 'w' : d.list === 'spaces' ? 'v' : 'e'}${d.i}${d.id}` : d.k === 'pmove' ? `pm${d.id}` : `${d.k}${d.i}`);
   };
   const down = (k: 's' | 'l' | 'r', i: number) => (ev: PointerEvent) => {
     if (!f || ev.button !== 0) return;
@@ -274,6 +348,19 @@ export function FormHud({ view, edit, p, e, picked, tx, live, readOnly, xray, se
     ev.preventDefault(); ev.stopPropagation();
     setForm({ ...f, carves: f.carves.map((x) => (x.id === c.id ? movedPart(x, dx, dz) : x)) });
   };
+  /** a wall of the building itself, held halfway up: push or pull it */
+  const downWall = (i: number) => (ev: PointerEvent) => {
+    if (!f || ev.button !== 0 || !view) return;
+    start({ k: 'face', list: 'plan', id: '', i, t: 0.5, y: yOfT(fl, 0.5), base: p, e, f, timer: 0, pending: null }, ev);
+  };
+  /** a wall: the arrow keys push it out or pull it in (Shift: 2 m) */
+  const wallKeys = (i: number) => (ev: KeyboardEvent) => {
+    if (!f) return;
+    const d = ev.key === 'ArrowUp' || ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowDown' || ev.key === 'ArrowLeft' ? -1 : 0;
+    if (!d) return;
+    ev.preventDefault(); ev.stopPropagation();
+    setForm(pushedIn(f, 'plan', '', i, d * (ev.shiftKey ? 2 : 0.5)));
+  };
   const downSpace = (s: Space, i: number) => (ev: PointerEvent) => {
     if (!f || ev.button !== 0 || !view) return;
     const t = spaceT(s, fl.length);
@@ -296,7 +383,8 @@ export function FormHud({ view, edit, p, e, picked, tx, live, readOnly, xray, se
   };
   const move = (ev: PointerEvent) => {
     const d = drag.current; if (!d) return;
-    const nf = formOf(d, ev); if (!nf || same(nf, d.pending ?? d.f)) return;
+    const nf = formOf(d, ev); setMeas(d.meas ?? null);
+    if (!nf || same(nf, d.pending ?? d.f)) return;
     d.pending = nf;
     if (!live) { setPv(nf); d.changed = true; return; }
     setPv(nf);
@@ -304,12 +392,13 @@ export function FormHud({ view, edit, p, e, picked, tx, live, readOnly, xray, se
   };
   const end = () => {
     const d = drag.current; if (!d) return;
-    clearTimeout(d.timer);
+    const key = dragging;
+    clearTimeout(d.timer); setMeas(null);
     const last = d.pending ?? pv;
     if (last && !live) { tx.live(withB(d.base, d.e, (b) => withForm(b, last))); d.changed = true; }
     else flush();
     drag.current = null; setDragging(null); setPv(null);
-    if (d.changed) tx.commit(`${d.k === 's' ? 'Width' : d.k === 'l' ? 'Lean' : d.k === 'r' ? 'Twist' : d.k === 'face' ? (d.list === 'spaces' ? 'Space' : 'Part') : d.k === 'pmove' ? 'Move part' : 'Part height'} · ${name}`); else tx.cancel();
+    if (d.changed) { tx.commit(`${labelOf(d)} · ${name}`); if (key) vb.arm(key, d); } else tx.cancel();
   };
   const removeKey = (i: number) => {
     if (!f) return;
@@ -375,19 +464,23 @@ export function FormHud({ view, edit, p, e, picked, tx, live, readOnly, xray, se
   );
   return (
     <div class={`hud${dragging ? ' dragging' : ''}`} ref={root}>
-      {f && keys.map((k, i) => <>
+      {vk && (vb.text || (drag.current && meas)) && <div class="hvcb" ref={ref('vcb')} role="status" aria-live="polite">
+        {vb.text ? <><b>{vb.text}<i class="caret" /></b><span>{hintOf(vk)} · Enter</span></> : <><b>{meas}</b><span>type a number</span></>}
+      </div>}
+      {f && shaping && keys.map((k, i) => <>
         {hh(`s${i}`, 'hh-key', 'sideways', `Key floor ${Math.round(k.t * 100)}% up: ${Math.round(k.sx * 100)}% wide · drag wider or narrower (Shift: across only), double-click or Delete to remove`, down('s', i), keysFor('s', i), () => removeKey(i), 11)}
         {hh(`l${i}`, 'hh-lean', 'move', `Lean at ${Math.round(k.t * 100)}% up · drag it, or the arrow keys`, down('l', i), keysFor('l', i), undefined, 10)}
         {i === keys.length - 1 && hh(`r${i}`, 'hh-twist', 'rotate', `Twist at the top: ${Math.round(k.rot)}° · drag round (5° steps; Alt for any)`, down('r', i), keysFor('r', i))}
       </>)}
-      {f && xray === null && handled(f.carves, focusPart).map((c) => { const nm = partName(f, c), sp = partSpan(c, floorsOfForm(f)); return <>
+      {f && shaping && xray === null && handled(f.carves, focusPart).map((c) => { const nm = partName(f, c), sp = partSpan(c, floorsOfForm(f)); return <>
         {(['from', 'to'] as const).map((endK) => hh(`c${endK}${c.id}`, `hh-cut op-${opOf(c)}`, 'updown', `${nm} ${endK === 'from' ? 'starts at' : 'ends at'} floor ${sp[endK === 'from' ? 0 : 1]} · drag it`, downCut(c.id, endK), undefined, undefined, 11))}
         {hh(`pm${c.id}`, `hh-pmove op-${opOf(c)}`, 'move', `${nm}: drag to move it (Alt: 10 cm steps), or the arrow keys`, downMove(c), moveKeys(c), undefined, 12)}
         <span class={`hpart op-${opOf(c)}`} ref={ref(`pc${c.id}`)} aria-hidden="true">{nm.startsWith(OP_LABEL[opOf(c)]) ? nm : `${OP_LABEL[opOf(c)]} · ${nm}`}</span>
         {pushable(c) && c.ring.pts.map((_, i) => hh(`e${i}${c.id}`, `hh-face op-${opOf(c)}`, 'sideways', `${nm}: an edge · drag to push or pull it (Alt: 10 cm steps), or the arrow keys`, downFace(c, i), faceKeys(c, i), undefined, 10))}
       </>; })}
-      {f && xray === null && (f.spaces ?? []).filter((s) => !s.off && s.ring.pts.length <= 12).map((s) => s.ring.pts.map((_, i) => hh(`v${i}${s.id}`, 'hh-face hh-space', 'sideways', `${spaceName(s)} (a space): an edge · drag to push or pull it, or the arrow keys`, downSpace(s, i), spaceKeys(s, i), undefined, 10)))}
-      {f && <div class="hstrip" ref={(el) => { span('strip')(el); strip.current = el as HTMLDivElement | null; }} role="group" aria-label={`${name}: what its floors are for, top first`}>
+      {f && shaping && xray === null && f.plan.pts.length <= WALLS_MAX && f.plan.pts.map((_, i) => hh(`w${i}`, 'hh-face hh-wall', 'sideways', `Wall ${i + 1}: drag to push or pull it, then type a distance if you like (Alt: 10 cm steps), or the arrow keys`, downWall(i), wallKeys(i), undefined, 11))}
+      {f && shaping && xray === null && (f.spaces ?? []).filter((s) => !s.off && s.ring.pts.length <= 12).map((s) => s.ring.pts.map((_, i) => hh(`v${i}${s.id}`, 'hh-face hh-space', 'sideways', `${spaceName(s)} (a space): an edge · drag to push or pull it, or the arrow keys`, downSpace(s, i), spaceKeys(s, i), undefined, 10)))}
+      {f && shaping && <div class="hstrip" ref={(el) => { span('strip')(el); strip.current = el as HTMLDivElement | null; }} role="group" aria-label={`${name}: what its floors are for, top first`}>
         <div class="hpopwrap hadd" data-pop="add">
           <button type="button" aria-label="Add floors for…" data-tip="Add floors on top for…" aria-expanded={open === 'add'} onClick={() => toggle('add')}><Icon n="plus" size={12} /></button>
           {pop('add', <><b>Add floors on top for</b>{usePick(null, (u) => { setUses([...uses, { use: u, floors: USE_FLOORS[u] }]); setOpen(null); })}</>, 'side')}
@@ -466,7 +559,7 @@ export function ShapeBody({ b, setB }: BodyProps) {
   const addKey = () => setF((x) => { const g = withKeys(x), ks = g.keys; let at = 0.5, gap = 0; for (let i = 0; i + 1 < ks.length; i++) if (ks[i + 1].t - ks[i].t > gap) { gap = ks[i + 1].t - ks[i].t; at = r2((ks[i].t + ks[i + 1].t) / 2); } return { ...g, keys: sortedKeys({ ...g, keys: [...ks, keyAt(g, at)] }) }; });
   return <>
     <IconPick<Preset> label="Shape" cls="shp-presets" value={active} set={(id) => setF((x) => ({ ...x, ...SHAPES.find((s) => s.id === id)!.make(x) }))} options={SHAPES.map((s) => ({ value: s.id, icon: s.id, label: s.label }))} />
-    <small>Or drag the rings on it: the dots for width, the diamonds to lean it, the round handle at the top to twist it.</small>
+    <small>Or shape it on the view (double-click it, or the pencil above): drag the dots on its rings for width, the diamonds to lean it, the round handle at the top to twist it.</small>
     <label class="hrange"><span>Round the plan</span><Range min={0} max={100} step={5} value={Math.round(roundness(f) * 100)} label="Round the plan" valueText={`${Math.round(roundness(f) * 100)}%`} onInput={(v) => setF((x) => rounded(x, v / 100))} /><b>{Math.round(roundness(f) * 100)}%</b></label>
     <Seg<Form['ease']> label="Between key floors" value={f.ease} set={(v) => setF((x) => ({ ...x, ease: v }))} options={[{ value: 'smooth', label: 'Smooth' }, { value: 'linear', label: 'Straight' }]} />
     <div class="hrow">

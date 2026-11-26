@@ -12,7 +12,9 @@ import { duplicated, ELEMENT_TOOLS, own, removed, spineLength, stretched, turned
 import { ELEMENTS, SQFT, UNIT_LABEL, type SiteElement } from '../doc/site';
 import { featureOf, INTERNAL_WIDTHS, DEFAULT_LEVELS, PLINTH_MIN, roadWidths, type Levels, type SiteFeature } from './siteObjects';
 import { cap, DIRS, edgeFacing, withEdgeRoad } from './plotOps';
-import { ShapePanel, shapeIt, withFloors } from './shapePanel';
+import { ShapePanel, shapeIt, withFloors, withForm } from './shapePanel';
+import { planSize, resizedForm } from './masses';
+import { floorsForHeight } from './typed';
 import { FloorsBody, MixBody, PartsBody, SpacesBody, RoofBody, ShapeBody, SkinBody, StyleBody } from './formHud';
 import { floorUseOf } from '../doc/uses';
 import { TEMPLATES } from './form';
@@ -38,13 +40,15 @@ interface Props {
   /** hide the panel (the pick stays) */
   hide: () => void;
   readOnly: boolean;
+  /** the picked building open for shaping on the view, and opening or closing it */
+  shaping?: boolean; setShaping?: (on: boolean) => void;
 }
 
 const m = (v: number) => `${nf(v, 1)} m`;
 
 export function Frame({ title, meta, actions, hide, children }: { title: ComponentChildren; meta?: ComponentChildren; actions?: ComponentChildren; hide: () => void; children: ComponentChildren }) {
   return (
-    <aside class="insp" aria-label="Inspector" onKeyDown={(ev) => { if (ev.key !== 'Escape') ev.stopPropagation(); }}>
+    <aside class="insp" aria-label="Inspector" onKeyDown={(ev) => { if (ev.key !== 'Escape' && !((ev.ctrlKey || ev.metaKey) && /^[zy]$/i.test(ev.key))) ev.stopPropagation(); }}>
       <header>
         <div class="insp-t">{title}{meta && <small>{meta}</small>}</div>
         <span class="insp-a">{actions}<Btn kind="quiet" icon="x" title="Hide the inspector" onClick={hide} /></span>
@@ -62,7 +66,7 @@ export function Inspector(props: Props) {
 }
 
 // ================================================================ a building
-function BuildingInspector({ p, e, up, rooms, checks, pick, toast, xray, hide, readOnly, id }: Props & { id: string }) {
+function BuildingInspector({ p, e, up, rooms, checks, pick, toast, xray, hide, readOnly, id, shaping, setShaping }: Props & { id: string }) {
   const { d, r } = e;
   const bi = d.buildings.findIndex((b) => b.b.id === id), br = d.buildings[bi];
   if (!br) return null;
@@ -90,7 +94,7 @@ function BuildingInspector({ p, e, up, rooms, checks, pick, toast, xray, hide, r
     <Frame hide={hide}
       title={readOnly ? <b>{name}</b> : <input class="insp-name" value={name} aria-label="Name" onChange={(ev) => setB((b) => ({ ...b, name: (ev.target as HTMLInputElement).value.trim() || undefined }))} />}
       meta={<>{br.floors} floors · {m(br.height)} · {nf(br.plate)} m² plate{tplName(ownB) && <> · from the {tplName(ownB)} template</>}</>}
-      actions={!readOnly && <><Btn kind="quiet" icon="copy" title="Duplicate (Ctrl+D)" onClick={dup} /><Btn kind="quiet" icon="trash" title="Remove (Delete)" onClick={del} /></>}>
+      actions={!readOnly && <>{setShaping && <Btn kind={shaping ? 'primary' : 'quiet'} icon="edit" title={shaping ? 'Done shaping (Esc)' : 'Shape it on the view: its corners, rings, parts and uses (or double-click it)'} onClick={() => setShaping(!shaping)} />}<Btn kind="quiet" icon="copy" title="Duplicate (Ctrl+D)" onClick={dup} /><Btn kind="quiet" icon="trash" title="Remove (Delete)" onClick={del} /></>}>
       {deps.map((x) => <Note tone="bad">{x.text}</Note>)}
       {!readOnly && <CombineList p={p} e={e} id={id} once={up} pick={pick} toast={toast} />}
       <Lines rows={[
@@ -106,6 +110,11 @@ function BuildingInspector({ p, e, up, rooms, checks, pick, toast, xray, hide, r
             <Num label="Floors" value={br.floors} set={(v) => setB((b) => withFloors(b, Math.max(1, Math.min(300, v))))} min={1} max={300} />
             {straight && <Num label="Length" value={Math.round(spineLength(ownB) * 10) / 10} set={(v) => setB((b) => stretched(b, Math.max(4, v)))} min={4} max={600} step={0.5} unit="m" />}
             {straight && <Num label="Depth" value={ownB.depth} set={(v) => setB((b) => ({ ...b, depth: Math.max(6, Math.min(80, v)) }))} min={6} max={80} step={0.5} unit="m" />}
+            {ownB.form && (() => { const z = planSize(ownB.form); const fit = (axis: 'w' | 'd') => (v: number) => setB((b) => (b.form ? withForm(b, resizedForm(b.form, axis, v)) : b)); return <>
+              <Num label="Width" value={Math.round(z.w * 10) / 10} set={fit('w')} min={3} max={600} step={0.5} unit="m" />
+              <Num label="Depth" value={Math.round(z.d * 10) / 10} set={fit('d')} min={3} max={600} step={0.5} unit="m" />
+              <Num label="Height" value={Math.round(br.height * 10) / 10} set={(v) => setB((b) => withFloors(b, floorsForHeight(br.laid?.floors.length ? br.laid.floors.map((f) => f.h) : Array.from({ length: br.floors }, () => br.height / Math.max(1, br.floors)), v, br.height)))} min={3} max={1000} step={0.5} unit="m" />
+            </>; })()}
           </div>
           <div class="insp-btns">
             <span>Turn</span>

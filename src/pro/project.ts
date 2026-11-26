@@ -151,9 +151,9 @@ export const PROJECT_USES: { value: ProjectUse; label: string; icon: string }[] 
   { value: 'mixed', label: 'Homes over shops', icon: 'building' },
   { value: 'commercial', label: 'Offices', icon: 'briefcase' },
   { value: 'shops', label: 'Shops', icon: 'shop' },
-  { value: 'hospital', label: 'Clinic or hospital', icon: 'plus' },
+  { value: 'hospital', label: 'Clinic or hospital', icon: 'medical' },
   { value: 'school', label: 'School', icon: 'school' },
-  { value: 'government', label: 'Public building', icon: 'people' },
+  { value: 'government', label: 'Public building', icon: 'civic' },
   { value: 'custom', label: 'Something else', icon: 'cube' },
   { value: 'none', label: 'Not decided yet', icon: 'circle' },
 ];

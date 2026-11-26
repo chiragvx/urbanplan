@@ -3,7 +3,11 @@
 //   Inspect (the panel, for the long forms: its mix, design system, systems, flat plans);
 // - handles on it: height (floors), its ends (length) and side (depth) on a straight building, a turn handle and a
 //   move handle; every one a real button: drag it, or focus it and use the arrow keys (Shift: bigger steps);
-// - its measurements on the view (length, depth, height): click one to type the number.
+// - its measurements on the view (length, depth, height; a form's width and depth): click one to type the number;
+// - SketchUp's measurements box: type a number while dragging a handle, or straight after letting go, and Enter
+//   makes that drag exact (floors, or metres with "m"; metres moved; degrees turned; a length or a depth). After the
+//   drag it's amended from where it began, until the next click, a key that isn't for the box, or another pick
+//   (docs/plans/design-drawing-tools.md step 1).
 // Everything is pinned to world points and re-placed each frame straight through the DOM (no re-render per frame).
 // A drag is one undo step (begin, live changes, commit; Escape puts it back), and its changes are applied at most
 // every few frames, so the scheme keeps up without re-working everything on every pointer move.
@@ -14,7 +18,11 @@ import type { Evaluated } from './evaluate';
 import { plotUseOf, type ProBuilding, type ProProject } from './project';
 import { duplicated, formRing, moved, own, removed, spineLength, stretched, turned, type Picked } from './edit';
 import { buildingQuads } from '../doc/site';
-import { shapeIt, withFloors } from './shapePanel';
+import { shapeIt, withFloors, withForm } from './shapePanel';
+import { planSize, resizedForm } from './masses';
+import { toWorld } from './form';
+import { floorsForHeight, parseTyped } from './typed';
+import { useVcb } from './vcb';
 import { Icon } from './ui';
 import { BarExtras } from './formHud';
 import { CombineButton } from './combineUi';
@@ -29,6 +37,9 @@ export interface Tx {
   commit(label?: string): void;
   /** Escape: put it back as it was */
   cancel(): void;
+  /** a change to the last one, in its undo step (a number typed after a drag, as SketchUp does): one undo still
+   *  goes back to before the drag. Optional: without it, the change is a step of its own */
+  amend?(o: Partial<ProProject>): void;
 }
 interface Props {
   view: ProView | null; p: ProProject; e: Evaluated; picked: Picked; pick: (x: Picked) => void;
@@ -37,8 +48,12 @@ interface Props {
   live: boolean; readOnly: boolean; inspect: () => void; toast: (s: string) => void;
   /** the inspector is open: the bar keeps to the quick changes, the rest is there */
   inspecting?: boolean;
+  /** open for shaping (a double-click, or Edit shape): every handle; else only height, move and the sizes */
+  shaping?: boolean; setShaping?: (on: boolean) => void;
 }
 type HKind = 'height' | 'end0' | 'end1' | 'side' | 'turn' | 'move';
+type DimK = 'len' | 'depth' | 'h' | 'w' | 'fd';
+const UNIT_HINT: Record<HKind, string> = { height: 'floors, or m', move: 'm moved', turn: '° turned', end0: 'm long', end1: 'm long', side: 'm deep' };
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const fmt = (x: number) => (Math.abs(x - Math.round(x)) < 0.05 ? String(Math.round(x)) : x.toFixed(1));
 
@@ -111,13 +126,15 @@ export function usePins(view: ProView | null) {
   return { root, bar, at, box, ref, spans, span };
 }
 
-export function Hud({ view, p, e, picked, pick, up, tx, snap, live, readOnly, inspect, toast, inspecting }: Props) {
+export function Hud({ view, p, e, picked, pick, up, tx, snap, live, readOnly, inspect, toast, inspecting, shaping, setShaping }: Props) {
   const { root, bar, at, box, ref } = usePins(view);
   const [dragging, setDragging] = useState<HKind | null>(null);
-  const [typing, setTyping] = useState<'len' | 'depth' | 'h' | null>(null);
+  const [typing, setTyping] = useState<DimK | null>(null);
+  /** what the drag in hand measures, for the measurements box */
+  const [meas, setMeas] = useState<string | null>(null);
   /** the building as the drag has it, before the scheme is worked out again */
   const [preview, setPreview] = useState<ProBuilding | null>(null);
-  const drag = useRef<null | { k: HKind; base: ProProject; e: Evaluated; b: ProBuilding; g0: Pt | null; y0: number; ppm: number; floors: number; timer: number; pending: Partial<ProProject> | null; changed?: boolean }>(null);
+  const drag = useRef<null | { k: HKind; base: ProProject; e: Evaluated; b: ProBuilding; g0: Pt | null; y0: number; ppm: number; floors: number; timer: number; pending: Partial<ProProject> | null; changed?: boolean; dir?: Pt | null; meas?: string }>(null);
 
   const bi = picked?.k === 'building' ? e.d.buildings.findIndex((x) => x.b.id === picked.id) : -1;
   const br = bi >= 0 ? e.d.buildings[bi] : null;
@@ -132,10 +149,18 @@ export function Hud({ view, p, e, picked, pick, up, tx, snap, live, readOnly, in
     return () => removeEventListener('keydown', k, true);
   }, [dragging]);
 
+  // (the measurements box: typed numbers make the drag in hand, or the last one, exact)
+  const pid = picked?.k === 'building' ? picked.id : null;
+  const vb = useVcb<HKind, { k: HKind; base: ProProject; e: Evaluated; b: ProBuilding; dir: Pt | null }>({ dragging, pid, toast });
+  const vcb = vb.text, lastK = vb.lastK;
+
   if (!show || !br || !ownB) { at.current.clear(); box.current = []; return <div class="hud" ref={root} />; }
 
   // ---------- where the handles go ----------
-  const fh = br.height / Math.max(1, br.floors), floors = preview ? Math.max(1, ownB.floors ?? br.floors) : br.floors;
+  const fh = br.height / Math.max(1, br.floors);
+  /** the floors nearest a height in metres, from each floor's own height (a taller ground floor skews the average) */
+  const floorsAt = (m: number) => floorsForHeight(br.laid?.floors.length ? br.laid.floors.map((f) => f.h) : Array.from({ length: br.floors }, () => fh), m, br.height);
+  const floors = preview ? Math.max(1, ownB.floors ?? br.floors) : br.floors;
   const g = geomOf(ownB, preview ? (ownB.form ? [formRing(ownB)] : buildingQuads(ownB)) : br.quads), h = preview ? floors * fh : br.height;
   const straight = !ownB.form && !ownB.closed && ownB.spine.length >= 4;
   const S = ownB.spine, n = S.length / 2;
@@ -156,6 +181,15 @@ export function Hud({ view, p, e, picked, pick, up, tx, snap, live, readOnly, in
     A.push(['d:len', [m0[0] - g.nrm[0] * (half + 2.5), 0.3, m0[1] - g.nrm[1] * (half + 2.5)]]);
     A.push(['d:depth', [m0[0] + g.nrm[0] * (half + 3) + g.u[0] * 4, 0.3, m0[1] + g.nrm[1] * (half + 3) + g.u[1] * 4]]);
   }
+  const form = ownB.form ? planSize(ownB.form) : null;
+  if (form && ownB.form) {
+    const w = (x: number, z: number): [number, number, number] => { const q = toWorld(ownB, x, z); return [q[0], 0.3, q[1]]; };
+    A.push(['d:w', w(form.cx, form.cz - form.d / 2 - 3)], ['d:fd', w(form.cx + form.w / 2 + 3, form.cz)]);
+  }
+  // (the measurements box sits by the handle in hand, or by the height)
+  const vk = dragging ?? lastK;
+  const vAt = vk ? A.find(([key]) => key === (vk === 'height' ? 'd:h' : `h:${vk}`))?.[1] : undefined;
+  if (vAt) A.push(['vcb', vAt]);
   at.current = new Map(A);
   box.current = g.pts.flatMap(([x, z]) => [[x, 0, z], [x, h, z]] as [number, number, number][]);
 
@@ -176,32 +210,65 @@ export function Hud({ view, p, e, picked, pick, up, tx, snap, live, readOnly, in
   const changeFor = (k: HKind, d: NonNullable<typeof drag.current>, ev: PointerEvent): Partial<ProProject> | null => {
     const v = view!, b = d.b, alt = ev.altKey;
     if (k === 'height') {
-      const add = Math.round((d.y0 - ev.clientY) / Math.max(1, d.ppm * fh));
-      return withB(d.base, d.e, (x) => withFloors(x, Math.max(1, Math.min(300, d.floors + add))));
+      const add = Math.round((d.y0 - ev.clientY) / Math.max(1, d.ppm * fh)), n = Math.max(1, Math.min(300, d.floors + add));
+      d.meas = `${n} floors · ${fmt(n * fh)} m`;
+      return withB(d.base, d.e, (x) => withFloors(x, n));
     }
     const y = k === 'move' ? h : 0, gp = v.groundAt(ev.clientX, ev.clientY, y);
     if (!gp) return null;
     if (k === 'move') {
       if (!d.g0) return null;
-      return moved(d.base, d.e, { k: 'building', id: b.id }, grid(gp[0] - d.g0[0], alt), grid(gp[1] - d.g0[1], alt));
+      const dx = grid(gp[0] - d.g0[0], alt), dz = grid(gp[1] - d.g0[1], alt), L = Math.hypot(dx, dz);
+      if (L > 0.01) d.dir = [dx / L, dz / L];
+      d.meas = `${fmt(L)} m`;
+      return moved(d.base, d.e, { k: 'building', id: b.id }, dx, dz);
     }
     if (k === 'turn') {
       if (!d.g0) return null;
       const c = geomOf(b, br.quads).c, a0 = Math.atan2(d.g0[1] - c[1], d.g0[0] - c[0]), a1 = Math.atan2(gp[1] - c[1], gp[0] - c[0]);
       let deg = ((a1 - a0) * 180) / Math.PI; deg = ((deg + 540) % 360) - 180;
       deg = snap && !alt ? Math.round(deg / 15) * 15 : Math.round(deg);
+      d.meas = `${deg}°`;
       return withB(d.base, d.e, (x) => turned(x, deg));
     }
     if (k === 'side') {
       const P = b.spine, L = Math.hypot(P[2] - P[0], P[3] - P[1]) || 1, dist = Math.abs(((gp[0] - P[0]) * (P[3] - P[1]) - (gp[1] - P[1]) * (P[2] - P[0])) / L);
       const dep = Math.max(6, Math.min(80, grid(dist * 2, alt)));
+      d.meas = `${fmt(dep)} m deep`;
       return withB(d.base, d.e, (x) => ({ ...x, depth: dep }));
     }
     // an end: along its wing from the point before it
     const P = b.spine, m = P.length / 2, [ai, ei] = k === 'end1' ? [m - 2, m - 1] : [1, 0];
     const ax = P[ai * 2], az = P[ai * 2 + 1], dx = P[ei * 2] - ax, dz = P[ei * 2 + 1] - az, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
     const t = Math.max(2, grid((gp[0] - ax) * ux + (gp[1] - az) * uz, alt));
+    d.meas = `${fmt(t)} m`;
     return withB(d.base, d.e, (x) => { const s = [...x.spine]; s[ei * 2] = r1(ax + ux * t); s[ei * 2 + 1] = r1(az + uz * t); return { ...x, spine: s }; });
+  };
+  /** a drag made exact: its handle's value typed, from where the drag began (`dir`: the way a move went) */
+  const typedChange = (k: HKind, base: ProProject, be: Evaluated, b: ProBuilding, t: NonNullable<ReturnType<typeof parseTyped>>, dir: Pt | null | undefined): Partial<ProProject> | null => {
+    const v = t.v;
+    if (k === 'height') { const n = t.u === 'm' ? floorsAt(v) : Math.round(v); return n >= 1 ? withB(base, be, (x) => withFloors(x, Math.min(300, n))) : null; }
+    if (k === 'move') { const u = dir ?? [1, 0]; return moved(base, be, { k: 'building', id: b.id }, r1(u[0] * v), r1(u[1] * v)); }
+    if (k === 'turn') return withB(base, be, (x) => turned(x, v));
+    if (k === 'side') return v > 0 ? withB(base, be, (x) => ({ ...x, depth: Math.max(6, Math.min(80, v)) })) : null;
+    return v > 0 ? withB(base, be, (x) => stretched(x, Math.max(4, Math.min(600, v)))) : null;
+  };
+  vb.enter.current = (val) => {
+    const d = drag.current;
+    if (d) {
+      // (typed mid-drag: the drag ends at that value)
+      clearTimeout(d.timer);
+      const o = typedChange(d.k, d.base, d.e, d.b, val, d.dir);
+      if (!o) { toast('That value doesn’t fit'); return; }
+      tx.live(o); drag.current = null; setDragging(null); setPreview(null); setMeas(null); view?.overlay(null);
+      tx.commit(`${LABEL[d.k]} · ${name}`);
+      vb.arm(d.k, { k: d.k, base: d.base, e: d.e, b: d.b, dir: d.dir ?? null });
+      return;
+    }
+    const L = vb.last.current; if (!L) return;
+    const o = typedChange(L.k, L.base, L.e, L.b, val, L.dir);
+    if (!o) { toast('That value doesn’t fit'); return; }
+    if (tx.amend) tx.amend(o); else once(o);
   };
   /** where it's going, drawn at once as an outline box (the scheme itself is worked out a few times a second) */
   const ghost = (o: Partial<ProProject>, d: NonNullable<typeof drag.current>) => {
@@ -223,12 +290,13 @@ export function Hud({ view, p, e, picked, pick, up, tx, snap, live, readOnly, in
     // (the screen's pixels for a metre up, at the top of the building: the height handle's scale)
     const top = v.toScreen(g.c[0], h, g.c[1]), up1 = v.toScreen(g.c[0], h + 1, g.c[1]);
     drag.current = { k, base: p, e, b: ownB, g0: v.groundAt(ev.clientX, ev.clientY, y), y0: ev.clientY, ppm: Math.hypot(up1[0] - top[0], up1[1] - top[1]), floors: br.floors, timer: 0, pending: null };
-    tx.begin(); setDragging(k);
+    tx.begin(); setDragging(k); setMeas(null); vb.forget();
   };
   const move = (ev: PointerEvent) => {
     const d = drag.current; if (!d) return;
     const o = changeFor(d.k, d, ev); if (!o) return;
     d.pending = o; ghost(o, d);
+    if (d.meas !== meas) setMeas(d.meas ?? null);
     if (!live) { const nb = o.scheme?.buildings.find((x) => x.id === d.b.id); if (nb) setPreview(nb); return; }
     // (at most one change every 70 ms: the first at once, the last when the pointer rests)
     if (!d.timer) { flush(); d.timer = window.setTimeout(function tick() { const dd = drag.current; if (!dd) return; if (dd.pending) { flush(); dd.timer = window.setTimeout(tick, 120); } else dd.timer = 0; }, 120); }
@@ -238,9 +306,10 @@ export function Hud({ view, p, e, picked, pick, up, tx, snap, live, readOnly, in
     const d = drag.current; if (!d) return;
     clearTimeout(d.timer);
     const o = changeFor(d.k, d, ev); if (o) d.pending = o;
-    flush(); drag.current = null; setDragging(null); setPreview(null);
+    flush(); drag.current = null; setDragging(null); setPreview(null); setMeas(null);
     // (a click on a handle that moved nothing leaves no undo step)
-    if (d.changed) tx.commit(`${LABEL[d.k]} · ${name}`); else tx.cancel();
+    if (d.changed) { tx.commit(`${LABEL[d.k]} · ${name}`); vb.arm(d.k, { k: d.k, base: d.base, e: d.e, b: d.b, dir: d.dir ?? null }); }
+    else tx.cancel();
   };
   /** a handle's keys: the arrows step it (Shift: bigger) */
   const keys = (k: HKind) => (ev: KeyboardEvent) => {
@@ -260,9 +329,13 @@ export function Hud({ view, p, e, picked, pick, up, tx, snap, live, readOnly, in
   );
 
   // ---------- the measurements: click one to type it ----------
-  const dims: { k: 'len' | 'depth' | 'h'; text: string; now: number; unit: string; set: (x: number) => void }[] = [
-    { k: 'h', text: `${floors} floors · ${fmt(h)} m`, now: floors, unit: 'floors', set: (x) => floorsTo(Math.round(x)) },
+  const dims: { k: DimK; text: string; now: number; unit: string; set: (x: number, u: 'm' | 'f' | 'deg' | null) => void }[] = [
+    { k: 'h', text: `${floors} floors · ${fmt(h)} m`, now: floors, unit: 'floors, or m', set: (x, u) => floorsTo(u === 'm' ? floorsAt(x) : Math.round(x)) },
   ];
+  if (form) dims.push(
+    { k: 'w', text: `${fmt(form.w)} m wide`, now: r1(form.w), unit: 'm wide', set: (x) => setB((b) => (b.form ? withForm(b, resizedForm(b.form, 'w', Math.max(3, Math.min(600, x)))) : b)) },
+    { k: 'fd', text: `${fmt(form.d)} m deep`, now: r1(form.d), unit: 'm deep', set: (x) => setB((b) => (b.form ? withForm(b, resizedForm(b.form, 'd', Math.max(3, Math.min(600, x)))) : b)) },
+  );
   if (straight) dims.push(
     { k: 'len', text: `${fmt(len)} m`, now: r1(len), unit: 'm long', set: (x) => setB((b) => stretched(b, Math.max(4, Math.min(600, x)))) },
     { k: 'depth', text: `${fmt(ownB.depth)} m deep`, now: ownB.depth, unit: 'm deep', set: (x) => setB((b) => ({ ...b, depth: Math.max(6, Math.min(80, x)) })) },
@@ -270,8 +343,8 @@ export function Hud({ view, p, e, picked, pick, up, tx, snap, live, readOnly, in
   const dim = (x: (typeof dims)[number]) => (
     <div ref={ref(`d:${x.k}`)} class={`hdim${dragging ? ' quiet' : ''}`}>
       {typing === x.k
-        ? <form onSubmit={(ev) => { ev.preventDefault(); const v = parseFloat(((ev.currentTarget as HTMLFormElement).elements.namedItem('v') as HTMLInputElement).value); if (Number.isFinite(v) && v > 0) x.set(v); setTyping(null); }}>
-          <input name="v" type="number" step="any" inputMode="decimal" value={x.now} aria-label={`${name}: ${x.unit}`} ref={(el) => { if (el && document.activeElement !== el) { el.focus(); el.select(); } }}
+        ? <form onSubmit={(ev) => { ev.preventDefault(); const t = parseTyped(((ev.currentTarget as HTMLFormElement).elements.namedItem('v') as HTMLInputElement).value); if (t && t.v > 0) x.set(t.v, t.u); setTyping(null); }}>
+          <input name="v" type="text" inputMode="decimal" value={x.now} aria-label={`${name}: ${x.unit}`} ref={(el) => { if (el && document.activeElement !== el) { el.focus(); el.select(); } }}
             onKeyDown={(ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); setTyping(null); } }} onBlur={() => setTyping(null)} /><span>{x.unit}</span></form>
         : <button type="button" aria-label={`${x.text}: type a value`} data-tip="Click to type a value" onClick={() => setTyping(x.k)}>{x.text}</button>}
     </div>
@@ -282,13 +355,17 @@ export function Hud({ view, p, e, picked, pick, up, tx, snap, live, readOnly, in
     <div class={`hud${dragging ? ' dragging' : ''}${inspecting ? ' insp-on' : ''}`} ref={root}>
       {handle('height', 'updown', tipFloors, { now: br.floors, min: 1, max: 300, text: `${br.floors} floors` })}
       {handle('move', 'move', 'Move (drag, or the arrow keys)')}
-      {handle('turn', 'rotate', 'Turn (15° steps; Alt for any angle)', { now: 0, min: -180, max: 180, text: 'turn' })}
-      {straight && handle('end0', 'sideways', 'Length: drag this end', { now: r1(len), min: 4, max: 600, text: `${fmt(len)} m long` })}
-      {straight && handle('end1', 'sideways', 'Length: drag this end', { now: r1(len), min: 4, max: 600, text: `${fmt(len)} m long` })}
-      {straight && handle('side', 'sideways', 'Depth: drag this side', { now: ownB.depth, min: 6, max: 80, text: `${fmt(ownB.depth)} m deep` })}
+      {shaping && handle('turn', 'rotate', 'Turn (15° steps; Alt for any angle)', { now: 0, min: -180, max: 180, text: 'turn' })}
+      {shaping && straight && handle('end0', 'sideways', 'Length: drag this end', { now: r1(len), min: 4, max: 600, text: `${fmt(len)} m long` })}
+      {shaping && straight && handle('end1', 'sideways', 'Length: drag this end', { now: r1(len), min: 4, max: 600, text: `${fmt(len)} m long` })}
+      {shaping && straight && handle('side', 'sideways', 'Depth: drag this side', { now: ownB.depth, min: 6, max: 80, text: `${fmt(ownB.depth)} m deep` })}
       {dims.map(dim)}
+      {vk && (vcb || (dragging && meas)) && <div class={`hvcb${vk === 'height' ? ' up' : ''}`} ref={ref('vcb')} role="status" aria-live="polite">
+        {vcb ? <><b>{vcb}<i class="caret" /></b><span>{UNIT_HINT[vk]} · Enter</span></> : <><b>{meas}</b><span>type a number</span></>}
+      </div>}
       <div class="hbar" ref={bar} role="toolbar" aria-label={`${name}: edit`}>
         <input class="hname" value={name} aria-label="Name" size={Math.max(6, Math.min(18, name.length))} onChange={(ev) => setB((b) => ({ ...b, name: (ev.target as HTMLInputElement).value || undefined }))} />
+        {setShaping && <button type="button" class={`hshape${shaping ? ' on' : ''}`} aria-pressed={!!shaping} data-tip={shaping ? 'Done shaping (Esc)' : 'Shape it: its corners, rings, parts and uses (or double-click it)'} onClick={() => setShaping(!shaping)}><Icon n="edit" size={14} />{shaping ? 'Done' : 'Shape'}</button>}
         <span class="hsep" />
         <div class="hstep" role="group" aria-label="Floors">
           <button type="button" aria-label="One floor fewer" data-tip="One floor fewer (−)" disabled={br.floors <= 1} onClick={() => floorsTo(br.floors - 1)}><Icon n="minus" size={14} /></button>
@@ -296,8 +373,8 @@ export function Hud({ view, p, e, picked, pick, up, tx, snap, live, readOnly, in
           <button type="button" aria-label="One floor more" data-tip="One floor more (+)" onClick={() => floorsTo(br.floors + 1)}><Icon n="plus" size={14} /></button>
         </div>
         <span class="hsep" />
-        <button type="button" data-tip="Turn 15° anticlockwise (Shift+R)" onClick={() => setB((b) => turned(b, -15))}>−15°</button>
-        <button type="button" data-tip="Turn 15° clockwise (R)" onClick={() => setB((b) => turned(b, 15))}>+15°</button>
+        <button type="button" data-tip="Turn 15° anticlockwise (Shift+Q)" onClick={() => setB((b) => turned(b, -15))}>−15°</button>
+        <button type="button" data-tip="Turn 15° clockwise (Q)" onClick={() => setB((b) => turned(b, 15))}>+15°</button>
         <button type="button" data-tip="Turn a quarter" onClick={() => setB((b) => turned(b, 90))}>90°</button>
         <span class="hsep" />
         {!ownB.form && ownB.spine.length === 4 && !ownB.closed && <button type="button" data-tip="Shape it: give it a form to sculpt" aria-label="Shape it" onClick={() => setB((b) => shapeIt(b, br.floors, plotUseOf(p)))}><Icon n="wand" size={15} /></button>}

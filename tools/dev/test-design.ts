@@ -1,7 +1,8 @@
 // Design (docs/plans/pro-design-freedom.md §3.6, src/pro/masses.ts): shapes and drawn footprints land as forms in the
 // project's use, kept to the rules; and floors are made from the form: its height and the floor-to-floor height.
 import { layForm, type Form } from '../../src/pro/form';
-import { drawnPlan, floorHOf, floorsFor, massForm, shapePlan, startFloors, withFloorH, MASS_SHAPES } from '../../src/pro/masses';
+import { drawnPlan, floorHOf, floorsFor, massForm, planSize, resizedForm, shapePlan, startFloors, withFloorH, MASS_SHAPES } from '../../src/pro/masses';
+import { floorsForHeight, parseTyped } from '../../src/pro/typed';
 import { placeMass } from '../../src/pro/edit';
 import { combine, copiedPart, drawnPart, mirroredPart, movedPart, shapePart, turnedPart } from '../../src/pro/parts';
 import { DEFAULT_PROJECT, type ProProject } from '../../src/pro/project';
@@ -119,6 +120,26 @@ ok(floorsFor(45, 30, 10) === 15 && floorsFor(10, 30, 10) === 3, 'a height makes 
     const L = lay({ ...box, carves: [shapePart(box, 'round', op, [12, 0])] });
     ok(L.floors.every((f) => f.rings.length > 0 && f.area > 50 && f.cuts.length === 0), `${op}: every floor has its rings, none left open`);
   }
+}
+
+// a form's size typed (docs/plans/design-drawing-tools.md step 1)
+{
+  const L = massForm(drawnPlan('poly', [0, 0, 30, 0, 30, 10, 10, 10, 10, 30, 0, 30], u)!.plan, [], 4, 'office');
+  const z = planSize(L);
+  ok(near(z.w, 30, 0.01) && near(z.d, 30, 0.01), `an L's plan measures ${z.w} × ${z.d} m`);
+  const wide = resizedForm(L, 'w', 45), zw = planSize(wide);
+  ok(near(zw.w, 45, 0.05) && near(zw.d, 30, 0.05) && near(zw.cx, z.cx, 0.05), `typed 45 m wide: ${zw.w.toFixed(1)} × ${zw.d.toFixed(1)} m, about the same middle`);
+  ok(near(area(wide), 1.5 * area(L), 3), `and its floor grows by half: ${Math.round(area(L))} → ${Math.round(area(wide))} m²`);
+  const cut = { ...L, carves: [shapePart(L, 'box', 'cut', [0, 0])] };
+  const deep = resizedForm(cut, 'd', 15), part0 = cut.carves[0].ring.pts, part1 = deep.carves[0].ring.pts;
+  ok(near(planSize(deep).d, 15, 0.05) && part1.every((q, i) => near(q[0], part0[i][0], 0.01) && near(q[1], z.cz + (part0[i][1] - z.cz) * 0.5, 0.05)), 'typed 15 m deep: its parts come with it');
+  ok(resizedForm(L, 'w', 0) === L, 'a size of nothing leaves it as it is');
+  const t = (s: string) => JSON.stringify(parseTyped(s));
+  ok(t('14') === '{"v":14,"u":null}' && t('42m') === '{"v":42,"u":"m"}' && t('42 m') === '{"v":42,"u":"m"}' && t('15°') === '{"v":15,"u":"deg"}' && t('-30') === '{"v":-30,"u":null}' && t('12f') === '{"v":12,"u":"f"}' && t('.5') === '{"v":0.5,"u":null}', 'typed: 14, 42m, 42 m, 15°, -30, 12f and .5 read');
+  const hs = [4.5, 3, 3, 3];
+  ok(floorsForHeight([4.5, 4.5], 30) === 7 && floorsForHeight(hs, 30) === 10 && floorsForHeight(hs, 13.5) === 4 && floorsForHeight(hs, 9) === 2 && floorsForHeight(hs, 2) === 1 && floorsForHeight([3, 3, 3, 3, 3, 3, 3], 30, 24) === 9 && floorsForHeight(Array(10).fill(3), 30, 33) === 9,
+    `a height in metres to floors, a 4.5 m ground floor under 3 m floors: 30 m → ${floorsForHeight(hs, 30)}, 9 m → ${floorsForHeight(hs, 9)}`);
+  ok(parseTyped('abc') === null && parseTyped('') === null && parseTyped('4.2.1') === null, 'and abc, nothing and 4.2.1 are refused');
 }
 
 console.log(bad ? `${bad} FAILED` : 'ALL OK');

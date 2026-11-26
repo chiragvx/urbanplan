@@ -89,6 +89,8 @@ const P: Record<string, string> = {
   wand: 'M4 20L15 9M14 3v3M19 8h3M17.5 4.5l2-2M18 12v3M9 4h3',
   // what a floor is for
   home: 'M3 11l9-7 9 7M5 9.5V20h14V9.5M10 20v-5h4v5',
+  medical: 'M6 3h12a3 3 0 013 3v12a3 3 0 01-3 3H6a3 3 0 01-3-3V6a3 3 0 013-3zM12 8v8M8 12h8',
+  civic: 'M3 9l9-5 9 5M4 9h16M6 9v8M10 9v8M14 9v8M18 9v8M3 20h18M4 17h16',
   briefcase: 'M3 8h18v12H3zM8 8V5h8v3M3 13h18',
   shop: 'M4 9l1.5-5h13L20 9M4 9h16M4 9v1a2.7 2.7 0 005.3 0 2.7 2.7 0 005.4 0 2.7 2.7 0 005.3 0V9M5 12v8h14v-8M10 20v-5h4v5',
   bed: 'M3 19V6M3 15h18v4M21 15v-3a3 3 0 00-3-3h-7v6M6 12h2',
@@ -231,7 +233,7 @@ export function Seg<T extends string>({ value, set, options, label, ariaLabel, s
 }
 
 // ---------- a select (the WAI-ARIA select-only combobox) ----------
-export type SelectOption<T> = { value: T; label: string; hint?: string; disabled?: boolean };
+export type SelectOption<T> = { value: T; label: string; hint?: string; disabled?: boolean; icon?: string };
 type SelectProps<T> = {
   value: T; onChange: (v: T) => void; options: SelectOption<T>[];
   /** a visible label: the field is wrapped in the .f / .f-l pattern */
@@ -337,6 +339,7 @@ export function Select<T extends string | number>({ value, onChange, options, la
       aria-haspopup="listbox" aria-expanded={open} aria-controls={`${id}-list`} aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
       aria-labelledby={labelId} aria-label={label ? undefined : rest['aria-label']} disabled={disabled}
       onClick={() => (open ? hide() : show())} onKeyDown={onKey} onBlur={() => { if (open) { setOpen(false); setPos(null); } }}>
+      {cur >= 0 && options[cur].icon && <Icon n={options[cur].icon!} size={size ? 13 : 15} />}
       <span class={`sel-v${cur < 0 ? ' ph' : ''}`}>{shown}</span>
       <Icon n="chevron" size={size ? 13 : 14} />
     </button>
@@ -351,6 +354,7 @@ export function Select<T extends string | number>({ value, onChange, options, la
           class={`${i === active ? 'on' : ''}${i === cur ? ' sel-cur' : ''}`}
           onMouseMove={() => { if (i !== active && enabled(i)) setActive(i); }} onClick={() => pick(i)}>
           <span class="sel-ck" aria-hidden="true">{i === cur && <Icon n="check" size={14} stroke={2.25} />}</span>
+          {o.icon && <Icon n={o.icon} size={15} />}
           <span class="sel-t">{o.label}{o.hint && <small>{o.hint}</small>}</span>
         </li>
       ))}

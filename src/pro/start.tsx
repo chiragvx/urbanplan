@@ -20,8 +20,8 @@ export interface StartWays {
   size: (x: Pick<ProProject, 'city' | 'width' | 'depth' | 'road' | 'dpRoad' | 'name'>) => void;
   /** keep the plot as it is and look round */
   skip: () => void;
-  /** say what the project is and who it's for (homes over shops brings a floor of shops at the front) */
-  frame: (x: { use?: ProjectUse; purpose?: Purpose }) => void;
+  /** say what the project is, who it's for and whose rules (homes over shops brings a floor of shops at the front) */
+  frame: (x: { use?: ProjectUse; purpose?: Purpose; city?: ProProject['city'] }) => void;
 }
 
 /** What the project is and who it's for: two rows of choices (the empty state's, and the project panel's). */
@@ -39,34 +39,69 @@ export function Framing({ p, set }: { p: Pick<ProProject, 'use' | 'purpose'>; se
   );
 }
 
+/** The start screen (docs/plans/start-screen.md): one card on a dimmed view. What it is, who it's for and whose
+ *  rules as three fields, then the four ways to set the plot, the main thing; the sample as a footer link. */
 export function EmptyState({ p, ways }: { p: ProProject; ways: StartWays }) {
   const [typing, setTyping] = useState(false);
-  const [x, setX] = useState({ city: p.city, width: 40, depth: 50, road: 12 });
+  const [x, setX] = useState({ width: 40, depth: 50, road: 12 });
+  const list: [() => void, string, string, string][] = [
+    [ways.find, 'pin', 'Find it on the map', 'By its survey number, or a place'],
+    [ways.draw, 'plan', 'Draw it', 'Click its corners on the view'],
+    [() => setTyping(true), 'ruler', 'Type its size', 'A rectangle on its road'],
+    [ways.importIt, 'upload', 'Import it', 'KML, GeoJSON, DXF or corners'],
+  ];
+  // 1 to 4 pick a way (the global 1 is Design, so this listens first and stops it)
+  const live = useRef(list); live.current = list;
+  useEffect(() => {
+    if (typing) return;
+    const key = (ev: KeyboardEvent) => {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat) return;
+      const t = ev.target as HTMLElement | null;
+      if (t && (t.closest('input, textarea, select, [contenteditable="true"], [role="combobox"][aria-expanded="true"]') || t.closest('.modal, .sheet'))) return;
+      const n = '1234'.indexOf(ev.key);
+      if (n < 0) return;
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      live.current[n][0]();
+    };
+    addEventListener('keydown', key, true);
+    return () => removeEventListener('keydown', key, true);
+  }, [typing]);
   return (
-    <section class="empty-v" aria-label="Start with the plot">
-      <h2>What are you designing?</h2>
-      <Framing p={p} set={ways.frame} />
-      <h2 class="h-plot">Then the plot</h2>
-      <p class="muted">What the rules allow on it, in 3D, with the numbers. Four ways in:</p>
-      {!typing ? (
-        <div class="ways">
-          <button type="button" onClick={ways.find}><Icon n="pin" size={20} /><b>Find it on the map</b><small>By its survey number, or a place</small></button>
-          <button type="button" onClick={ways.draw}><Icon n="plan" size={20} /><b>Draw it</b><small>Click its corners on the view</small></button>
-          <button type="button" onClick={() => setTyping(true)}><Icon n="ruler" size={20} /><b>Type its size</b><small>A rectangle on its road</small></button>
-          <button type="button" onClick={ways.importIt}><Icon n="upload" size={20} /><b>Import it</b><small>KML, GeoJSON, DXF or corners</small></button>
+    <>
+      <div class="empty-scrim" aria-hidden="true" />
+      <section class="empty-v" aria-labelledby="empty-h">
+        <h2 id="empty-h">Start with the plot</h2>
+        <div class="empty-f">
+          <Select<ProjectUse> label="Designing" value={p.use ?? 'residential'} onChange={(use) => ways.frame({ use })}
+            options={PROJECT_USES.map((u) => ({ value: u.value, label: u.label, icon: u.icon }))} />
+          <Select<Purpose> label="For" value={purposeOf(p)} onChange={(purpose) => ways.frame({ purpose })}
+            options={PURPOSES.map((w) => ({ value: w.value, label: w.label, hint: w.sub }))} />
+          <Select<ProProject['city']> label="Rules" value={p.city} onChange={(city) => ways.frame({ city })}
+            options={CITIES.map((c) => ({ value: c.value, label: c.label, hint: c.note }))} />
         </div>
-      ) : (
-        <form class="ways-size" onSubmit={(ev) => { ev.preventDefault(); ways.size({ city: x.city, width: x.width, depth: x.depth, road: x.road, dpRoad: x.road, name: `${x.width} × ${x.depth} m plot` }); }}>
-          <div class="row r2">
-            <Select<ProProject['city']> label="Planning authority" value={x.city} onChange={(city) => setX({ ...x, city })} options={CITIES.map((c) => ({ value: c.value, label: c.label }))} />
-            <Num label="Road in front" value={x.road} set={(road) => setX({ ...x, road })} min={3} max={80} unit="m" />
+        {!typing ? (
+          <div class="ways" role="group" aria-label="Set the plot">
+            {list.map(([go, icon, title, sub], i) => (
+              <button type="button" onClick={go} aria-keyshortcuts={String(i + 1)}>
+                <span class="way-i"><Icon n={icon} size={20} /></span>
+                <span class="way-t"><b>{title}</b><small>{sub}</small></span>
+                <kbd aria-hidden="true">{i + 1}</kbd>
+              </button>
+            ))}
           </div>
-          <div class="row r2"><Num label="Frontage" value={x.width} set={(width) => setX({ ...x, width })} min={10} max={400} unit="m" /><Num label="Depth" value={x.depth} set={(depth) => setX({ ...x, depth })} min={10} max={400} unit="m" /></div>
-          <div class="ways-a"><Btn kind="quiet" onClick={() => setTyping(false)}>Back</Btn><Btn kind="primary" submit>Work it out</Btn></div>
-        </form>
-      )}
-      <button type="button" class="linkbtn" onClick={ways.skip}>Or look round this sample plot</button>
-    </section>
+        ) : (
+          <form class="ways-size" onSubmit={(ev) => { ev.preventDefault(); ways.size({ city: p.city, width: x.width, depth: x.depth, road: x.road, dpRoad: x.road, name: `${x.width} × ${x.depth} m plot` }); }}>
+            <div class="row r3">
+              <Num label="Frontage" value={x.width} set={(width) => setX({ ...x, width })} min={10} max={400} unit="m" />
+              <Num label="Depth" value={x.depth} set={(depth) => setX({ ...x, depth })} min={10} max={400} unit="m" />
+              <Num label="Road in front" value={x.road} set={(road) => setX({ ...x, road })} min={3} max={80} unit="m" />
+            </div>
+            <div class="ways-a"><Btn kind="quiet" onClick={() => setTyping(false)}>Back</Btn><Btn kind="primary" submit>Work it out</Btn></div>
+          </form>
+        )}
+        <footer><button type="button" class="linkbtn" onClick={ways.skip}>Or look round a sample plot<Icon n="chevron" size={14} /></button></footer>
+      </section>
+    </>
   );
 }
 

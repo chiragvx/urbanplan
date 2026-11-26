@@ -102,6 +102,12 @@ function App() {
     /** a change of its own (a key, a button): one undo step */
     once: (o) => { tx.begin(); up(o); tx.commit(); },
     cancel: () => { if (!txOpen.current) return; txOpen.current = false; const x = past.current.pop(); if (x) { store.set(KEY, x); setP(x); } setBusy(false); },
+    amend: (o) => {
+      if (roRef.current || txOpen.current) return;
+      future.current = []; lastPush.current = Date.now();
+      setP((x) => { const n = { ...x, ...o }; store.set(KEY, n); return n; });
+      tick('moved');
+    },
   };
   const up = (o: Partial<ProProject>) => {
     if (roRef.current) return;
@@ -156,6 +162,11 @@ function App() {
     openSheet(); };
   // ---------- the map's tool and what's picked on it ----------
   const [tool, setToolS] = useState<Tool>(SELECT), [picked, setPicked] = useState<EditPicked>(null), [hint, setHint] = useState<string | null>(null);
+  // (the building open for shaping, as a group is opened in SketchUp: a double-click goes in, Esc comes out. Picked
+  // alone, a building shows only its height, move and sizes; open, its corners, rings, parts and uses too)
+  const [shapingId, setShapingId] = useState<string | null>(null);
+  const shapingRef = useRef<string | null>(null); shapingRef.current = shapingId;
+  const shaping = picked?.k === 'building' && picked.id === shapingId;
   const edit = useRef<CanvasEdit | null>(null);
   // (on a phone a drawing tool lowers the sheet to a peek, so the map is there to draw on)
   const setTool = (t: Tool) => { setToolS(t); edit.current?.setTool(t); if (t.k !== 'select' && matchMedia('(max-width: 900px)').matches) setDetent('peek'); };
@@ -372,6 +383,7 @@ function App() {
     const ce = new CanvasEdit(canvas.current!, {
       view: () => view.current, p: () => pRef.current, e: () => eRef.current, up: (o) => up(o), step: () => (pickedRef.current?.k === 'plot' ? 'site' : stepRef.current),
       picked: () => pickedRef.current, pick: (x) => setPicked(x), done: () => { setToolS(SELECT); ce.setTool(SELECT); }, hint: setHint, readOnly: () => roRef.current, frame: (w) => frameRef.current(w),
+      shapingId: () => shapingRef.current, shape: (id) => setShapingId(id),
       toast: (m) => toast(m),
       readout: (o) => { const el = readout.current; if (!el) return; if (!o) { el.hidden = true; return; } el.hidden = false; el.classList.toggle('typed', !!o.typed); el.style.transform = `translate(${Math.round(o.x + 16)}px,${Math.round(o.y + 18)}px)`; el.firstElementChild!.textContent = o.text; el.lastElementChild!.textContent = o.sub ?? ''; },
     });
@@ -478,10 +490,13 @@ function App() {
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'd' && picked?.k === 'building' && !locked && !typing(ev.target)) { ev.preventDefault(); const s = own(p, e), src = s.buildings.find((b) => b.id === picked.id); if (!src) return; const c = duplicated(src); tx.once({ scheme: { ...s, buildings: [...s.buildings, c] } }); setPicked({ k: 'building', id: c.id }); return; }
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'y') { if (typing(ev.target)) return; ev.preventDefault(); redo(); return; }
       if (ev.ctrlKey || ev.metaKey || ev.altKey || typing(ev.target)) return;
-      if (ev.key === 'Escape') { if (dialog) setDialog(null); else if (cmode) setCmode(false); else if (report && !narrow) setReport(null); else if (picked && tool.k === 'select') setPicked(null); else if (panel && !pinned) setPanel(false); return; }
-      // (the picked building: R turns it, + and − its floors, Ctrl+D below)
+      if (ev.key === 'Escape') { if (dialog) setDialog(null); else if (cmode) setCmode(false); else if (report && !narrow) setReport(null); else if (shaping && tool.k === 'select') setShapingId(null); else if (picked && tool.k === 'select') setPicked(null); else if (panel && !pinned) setPanel(false); return; }
+      // (drawing, as SketchUp's keys: R a rectangle, L a line round a footprint, C a circle)
+      const dk = ({ r: 'rect', l: 'poly', c: 'circle' } as const)[ev.key as 'r' | 'l' | 'c'];
+      if (dk && !locked) { setTool(tool.k === 'mass' && tool.shape === dk && !tool.into ? SELECT : { k: 'mass', shape: dk }); return; }
+      // (the picked building: Q turns it, + and − its floors, Ctrl+D below)
       const pb = picked?.k === 'building' && !locked ? picked : null;
-      if (pb && (ev.key === 'r' || ev.key === 'R')) { const s = own(p, e); tx.once({ scheme: { ...s, buildings: s.buildings.map((b) => (b.id === pb.id ? turned(b, ev.shiftKey ? -15 : 15) : b)) } }); return; }
+      if (pb && (ev.key === 'q' || ev.key === 'Q')) { const s = own(p, e); tx.once({ scheme: { ...s, buildings: s.buildings.map((b) => (b.id === pb.id ? turned(b, ev.shiftKey ? -15 : 15) : b)) } }); return; }
       if (pb && (ev.key === '+' || ev.key === '=' || ev.key === '-')) { const s = own(p, e), br = e.d.buildings.find((x) => x.b.id === pb.id); if (!br) return; tx.once({ scheme: { ...s, buildings: s.buildings.map((b) => (b.id === pb.id ? withFloors(b, Math.max(1, br.floors + (ev.key === '-' ? -1 : 1))) : b)) } }); return; }
       const i = '1234'.indexOf(ev.key);
       if (!narrow && (ev.key === 'n' || ev.key === 'a')) { const k: ReportKind = ev.key === 'n' ? 'numbers' : 'approve'; if (report === k) setReport(null); else go(k); return; }
@@ -500,7 +515,7 @@ function App() {
       if (ev.key === '|' || (ev.key === '\\' && ev.shiftKey)) { setFocus(!focus); toast(focus ? 'Focus mode off.' : 'Focus mode: the sheet and the outline are away. Shift+\\ brings them back.'); return; }
       if (ev.key === '\\') setPanel((v) => !v);
       if (ev.key === 'o' && !phone) setOlOpen(!olOpen);
-      if (ev.key === 'c' && noteStore) setCmode(!cmode);
+      if (ev.key === 'C' && noteStore) setCmode(!cmode);
       if (ev.key === '/') { ev.preventDefault(); setPinned(!pinned); setPanel(true); }
       if (ev.key === '?') setDialog('keys');
     };
@@ -513,6 +528,7 @@ function App() {
   const eRef = useRef(e); eRef.current = e;
   const stepRef = useRef<string>(step); stepRef.current = step;
   const pickedRef = useRef<EditPicked>(picked); pickedRef.current = picked;
+  useEffect(() => { edit.current?.draw(); }, [shapingId, picked]);
   useEffect(() => {
     (window as unknown as { urbanplan?: unknown }).urbanplan = {
       /** the project as data */
@@ -704,7 +720,7 @@ function App() {
           <Btn kind="quiet" icon="undo" title="Undo (Ctrl+Z)" onClick={undo} disabled={!past.current.length} />
           <Btn kind="quiet" icon="redo" title="Redo (Ctrl+Shift+Z)" onClick={redo} disabled={!future.current.length} />
         </span>}
-        {noteStore && !phone && <span class={`cbtn${cmode ? ' on' : ''}`}><Btn kind={cmode ? 'primary' : 'quiet'} icon="chat" title={cmode ? 'Stop commenting (Esc)' : 'Comment on the view (C)'} onClick={() => setCmode(!cmode)}>{openNotes ? `Comment · ${openNotes}` : 'Comment'}</Btn></span>}
+        {noteStore && !phone && <span class={`cbtn${cmode ? ' on' : ''}`}><Btn kind={cmode ? 'primary' : 'quiet'} icon="chat" title={cmode ? 'Stop commenting (Esc)' : 'Comment on the view (Shift+C)'} onClick={() => setCmode(!cmode)}>{openNotes ? `Comment · ${openNotes}` : 'Comment'}</Btn></span>}
         {readOnly && !phone
           ? <Btn kind="primary" icon="check" onClick={keepCopy}>Make it my copy</Btn>
           : phone ? <Btn icon="share" onClick={() => goView('share')}>Share</Btn> : <Menu text label="Share" icon="share" items={shareItems} onOpen={() => tick('share')} />}
@@ -775,16 +791,16 @@ function App() {
           importIt: () => { up({ blank: undefined }); openWay('import'); },
           size: (x) => { up({ ...x, shape: 'rect', corner: false, blank: undefined }); fitSoon(); toast(`The plot: ${x.width} × ${x.depth} m on a ${x.road} m road. Add a building from the toolbar, or pick the plot to change it.`); },
           skip: () => up({ blank: undefined }),
-          frame: (x) => up(framed(p, x)),
+          frame: ({ city, ...x }) => up({ ...framed(p, x), ...(city ? { city } : {}) }),
         }} />}
         <div class="readout" ref={readout} hidden aria-live="polite"><b /><span /></div>
         {tool.k === 'select' && plotOn && <PlotHud view={view.current} edit={edit.current} p={p} e={e} picked={picked} pick={setPicked} tx={tx} snap={snap} live={mode === 'wire' && xr === null} readOnly={locked} toast={toast} setTool={setTool}
           openWay={openWay} northFree={northFree} setNorthFree={setNorthFree} />}
         {tool.k === 'select' && (picked?.k === 'element' || picked?.k === 'feature') && <ObjectHud view={view.current} edit={edit.current} p={p} e={e} picked={picked} pick={setPicked} tx={tx} snap={snap} readOnly={locked} toast={toast} />}
-        {tool.k === 'select' && picked?.k === 'building' && <FormHud view={view.current} edit={edit.current} p={p} e={e} picked={picked} tx={tx} live={mode === 'wire' && xr === null} readOnly={locked} xray={xr} setXray={setXray} toast={toast} />}
+        {tool.k === 'select' && picked?.k === 'building' && <FormHud view={view.current} edit={edit.current} p={p} e={e} picked={picked} shaping={shaping} tx={tx} live={mode === 'wire' && xr === null} readOnly={locked} xray={xr} setXray={setXray} toast={toast} />}
         {tool.k === 'select' && picked?.k === 'building' && xr !== null && <FloorHud view={view.current} edit={edit.current} p={p} e={e} picked={picked} tx={tx} readOnly={locked} xray={xr} toast={toast} />}
         {tool.k === 'select' && picked?.k === 'building' && <Hud view={view.current} p={p} e={e} picked={picked} pick={setPicked} up={up} tx={tx} snap={snap} live={mode === 'wire' && xr === null} readOnly={locked} toast={toast}
-          inspect={() => setInsp(true)} inspecting={inspOn} />}
+          inspect={() => setInsp(true)} inspecting={inspOn} shaping={shaping} setShaping={(on) => setShapingId(on ? picked.id : null)} />}
         {listOn && <CommentList notes={N.notes} err={N.err} where={noteStore!.where} open={(t) => openThread(t.root.id)} close={() => setCmode(false)} showDone={showDone} setShowDone={setShowDone} offNote={anchorsOff ? 'Comments are being saved without their pins: the site’s owner turns pins on by running supabase/migrations/0007_comment_anchors.sql once.' : undefined} />}
         {noteStore && N.notes && xr === null && <CommentLayer view={view.current} e={e} notes={N.notes} mode={cmode} setMode={setCmode} openId={openNote} setOpenId={setOpenNote} option={p.option}
           add={(body, anchor) => void N.run(() => noteStore.add(body, step, anchor))} resolve={(n, v) => void N.run(() => noteStore.resolve(n.id, v))} remove={(n) => void N.run(() => noteStore.remove(n.id))}
@@ -792,7 +808,8 @@ function App() {
         {inspOn && !picked && <InspFrame hide={() => setProjOpen(false)} title={<b>{p.name}</b>} meta={<>{framingOf(p) ? `${framingOf(p)} · ` : ''}{nf(e.r.area)} m² · {CITIES.find((c) => c.value === p.city)?.label ?? p.city}</>}>
           <fieldset disabled={locked}><ProjectBody {...props} /></fieldset>
         </InspFrame>}
-        {inspOn && picked && <Inspector p={p} e={e} up={up} rooms={rooms} checks={checks} picked={picked} pick={setPicked} toast={toast} xray={setXray} hide={() => setInsp(false)} readOnly={locked} />}
+        {inspOn && picked && <Inspector p={p} e={e} up={up} rooms={rooms} checks={checks} picked={picked} pick={setPicked} toast={toast} xray={setXray} hide={() => setInsp(false)} readOnly={locked}
+          shaping={shaping} setShaping={(on) => setShapingId(on && picked.k === 'building' ? picked.id : null)} />}
         {(report === 'approve' || (narrow && panel && step === 'approve')) && !phone && tool.k === 'select' && xr === null && <CheckPins view={view.current} e={e} checks={checks} show={showBuilding} />}
         {report && !narrow && !phone && <Report which={report} set={setReport} close={() => setReport(null)} cover={setRepH} fails={sum.fail + sum.warn}>
           <fieldset disabled={locked}>{report === 'numbers' ? <NumbersPlace {...props} /> : <ApproveStep {...props} />}</fieldset>
@@ -860,7 +877,7 @@ function App() {
         </div>
         {xr !== null && <div class="legend floating">{[0, 1, 2].map((t) => <span><i style={`background:${UNIT_COLOR[t]}`} />{UNIT_LABEL[t]}</span>)}{(['living', 'bed', 'kitchen', 'toilet'] as const).map((k) => <span><i style={`background:${ROOM_COLOR[k]}`} />{k === 'bed' ? 'bedroom' : k}</span>)}</div>}
         {hb && !hover && !ticked('picked') && (() => { const i = e.d.buildings.findIndex((b) => b.b.id === hb.id); return i >= 0 && <div class="tip htag" style={`left:${hb.x + 14}px;top:${hb.y + 14}px`}><b>{buildingName(p, e, i)}</b><span>Click to pick it, then drag</span></div>; })()}
-        {firstPick && <div class="pickhint" role="status"><Icon n="cursor" size={15} /><span>Drag the arrow on top for floors, the middle to move it, the side handles for its size. Or type in the inspector.</span><button type="button" class="linkbtn" onClick={() => { tick('pickhint'); setFirstPick(false); }}>Got it</button></div>}
+        {firstPick && <div class="pickhint" role="status"><Icon n="cursor" size={15} /><span>Drag the arrow on top for floors, the middle to move it; click a size to type it. Double-click the building to shape it.</span><button type="button" class="linkbtn" onClick={() => { tick('pickhint'); setFirstPick(false); }}>Got it</button></div>}
         {hover && <div class="tip" style={`left:${hover.x + 14}px;top:${hover.y + 14}px`}><b>{hover.label}</b><span>{hover.size}</span><span>Floor {hover.floor}</span></div>}
       </main>
 
@@ -1066,7 +1083,7 @@ function People({ pid, role, close }: { pid: string; role: 'owner' | 'editor' | 
       {sent && <p class="note ok" role="status">{sent}</p>}
       {role !== 'viewer' && <div class="plink"><input class="txt" readOnly value={link} aria-label="Link to this project" onFocus={(ev) => (ev.target as HTMLInputElement).select()} /><Btn icon="link" onClick={() => void copyLink()}>Copy link</Btn></div>}
       {role === 'owner' && <p class="note">The link only works for people you’ve added, signed in with that email. New to UrbanPlan? They make an account with it.</p>}
-      <p class="note">Comments are on the view now: Comment in the top bar (C) drops one on a building or a spot.</p>
+      <p class="note">Comments are on the view now: Comment in the top bar (Shift+C) drops one on a building or a spot.</p>
     </Dialog>
   );
 }
@@ -1074,7 +1091,7 @@ function People({ pid, role, close }: { pid: string; role: 'owner' | 'editor' | 
 type Box = { x0: number; z0: number; x1: number; z1: number; h: number };
 
 function Keys({ close }: { close: () => void }) {
-  const rows: [string, string][] = [['Ctrl K', 'Search: actions, buildings, settings'], ['1 · N · A', 'The project’s settings · the Numbers report · the Approval report'], ['\\', 'Show or hide the sheet'], ['/', 'Pin the sheet beside the view, or float it'], ['F6 · Shift+F6', 'Move between the top bar, the steps, the sheet and the view'], ['R · Shift+R', 'Turn the picked building 15°'], ['+ −', 'A floor more or less on the picked building'], ['Ctrl+D', 'Duplicate the picked building'], ['M', 'Measure'], ['X', 'X-ray floor on or off'], ['G', 'The ground cut away under the plot (once its ground is said)'], ['[  ]', 'Floor down / up'], ['F', 'Frame what’s picked (nothing picked: the whole site)'], ['S · T', 'Camera: street, from above'], ['Drag · Right-drag · Wheel', 'Orbit about the point under the pointer · pan across the ground · zoom toward the pointer'], ['Double-click', 'Frame a building (on open ground: the whole site)'], ['P', 'The plan from above, or back to 3D'], ['V', 'Back to picking'], ['Enter · Esc · Backspace', 'Drawing: finish, cancel, take back a point'], ['Shift', 'Drawing: keep a line square to the road'], ['Alt', 'Hold while dragging: no snapping'], ['← → ↑ ↓', 'Nudge what’s picked a grid step (Shift: ×10)'], ['Delete', 'Remove what’s picked'], ['Ctrl+Z · Ctrl+Shift+Z', 'Undo · redo'], ['↑ ↓ in a number', 'Step it (Shift: ×10)'], ['Esc', 'Close this; let go of what’s picked; close the sheet']];
+  const rows: [string, string][] = [['Ctrl K', 'Search: actions, buildings, settings'], ['1 · N · A', 'The project’s settings · the Numbers report · the Approval report'], ['\\', 'Show or hide the sheet'], ['/', 'Pin the sheet beside the view, or float it'], ['F6 · Shift+F6', 'Move between the top bar, the steps, the sheet and the view'], ['R · L · C', 'Draw a footprint: a rectangle (two corners), a line round it (corner by corner), a circle (middle, then edge). Type sizes as you go'], ['Q · Shift+Q', 'Turn the picked building 15°'], ['Shift+C', 'Comments on or off'], ['+ −', 'A floor more or less on the picked building'], ['Ctrl+D', 'Duplicate the picked building'], ['M', 'Measure'], ['X', 'X-ray floor on or off'], ['G', 'The ground cut away under the plot (once its ground is said)'], ['[  ]', 'Floor down / up'], ['F', 'Frame what’s picked (nothing picked: the whole site)'], ['S · T', 'Camera: street, from above'], ['Drag · Right-drag · Wheel', 'Orbit about the point under the pointer · pan across the ground · zoom toward the pointer'], ['Double-click', 'Frame a building (on open ground: the whole site)'], ['P', 'The plan from above, or back to 3D'], ['V', 'Back to picking'], ['Enter · Esc · Backspace', 'Drawing: finish, cancel, take back a point'], ['Shift', 'Drawing: keep a line square to the road'], ['Alt', 'Hold while dragging: no snapping'], ['← → ↑ ↓', 'Nudge what’s picked a grid step (Shift: ×10)'], ['Delete', 'Remove what’s picked'], ['Ctrl+Z · Ctrl+Shift+Z', 'Undo · redo'], ['↑ ↓ in a number', 'Step it (Shift: ×10)'], ['Esc', 'Close this; let go of what’s picked; close the sheet']];
   return <Dialog title="Keyboard shortcuts" close={close}><dl class="lines keys">{rows.map(([a, b]) => <div><dt><kbd>{a}</kbd></dt><dd>{b}</dd></div>)}</dl></Dialog>;
 }
 

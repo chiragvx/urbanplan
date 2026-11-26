@@ -7,6 +7,7 @@
 // A mass starts at a number of floors of the project's use; its floors are then made from it (the floors' heights,
 // what each range is for, floors left out).
 import type { Carve, Curve, Form, Level, Pt } from './form';
+import { sampleCurve } from './form';
 
 export type MassShape = 'box' | 'round' | 'L' | 'U' | 'court' | 'wedge' | 'rect' | 'poly' | 'circle';
 /** the base primitives placed with one click, and the footprints drawn (L, U and courtyard stay as shapes for what was
@@ -17,9 +18,9 @@ export const MASS_SHAPES: { shape: MassShape; label: string; icon: string; hint:
   { shape: 'wedge', label: 'Wedge', icon: 'wedge', hint: 'Click where it goes: a triangle, its long side to the road.' },
 ];
 export const MASS_DRAW: { shape: MassShape; label: string; icon: string; hint: string }[] = [
-  { shape: 'rect', label: 'Rectangle', icon: 'rect', hint: 'Drag out the rectangle, or click its corners. Type width, depth and Enter for exact sizes.' },
-  { shape: 'poly', label: 'Polygon', icon: 'poly', hint: 'Click its corners; click the first again, double-click or Enter to close.' },
-  { shape: 'circle', label: 'Circle', icon: 'circle', hint: 'Drag out its box: a circle, or an ellipse when the box is long.' },
+  { shape: 'rect', label: 'Rectangle', icon: 'rect', hint: 'Click two opposite corners, or drag. Type width, depth (as 30,20) and Enter for exact sizes.' },
+  { shape: 'poly', label: 'Polygon', icon: 'poly', hint: 'Click its corners; type a length and Enter for an exact side. Click the first corner again, double-click or Enter to close.' },
+  { shape: 'circle', label: 'Circle', icon: 'circle', hint: 'Click its middle, then its edge (or drag out from the middle). Type a radius and Enter for an exact size.' },
 ];
 export const isDrawn = (s: MassShape) => s === 'rect' || s === 'poly' || s === 'circle';
 export const massHint = (s: MassShape) => [...MASS_SHAPES, ...MASS_DRAW].find((m) => m.shape === s)?.hint ?? '';
@@ -94,3 +95,34 @@ export function withFloorH(f: Form, h: number | undefined): Form {
 /** the floors a height of H m makes, at the form's floors as they average now (`now` m over n floors) */
 export const floorsFor = (H: number, now: number, n: number) => Math.max(1, Math.min(300, Math.round((H * n) / Math.max(1, now))));
 
+
+// ---------- a form's size, typed (docs/plans/design-drawing-tools.md step 1) ----------
+
+/** a form's plan across its own x (width) and z (depth), as drawn at the ground, and its middle */
+export function planSize(f: Form): { w: number; d: number; cx: number; cz: number } {
+  const s = sampleCurve(f.plan, 1.5);
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i + 1 < s.length; i += 2) { x0 = Math.min(x0, s[i]); x1 = Math.max(x1, s[i]); z0 = Math.min(z0, s[i + 1]); z1 = Math.max(z1, s[i + 1]); }
+  if (!Number.isFinite(x0)) return { w: 0, d: 0, cx: 0, cz: 0 };
+  return { w: x1 - x0, d: z1 - z0, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 };
+}
+
+/** The form made `size` m across its own x ('w') or z ('d'), about its middle: the plan, its parts, spaces, hand-drawn
+ *  units and key floors' shifts all stretch with it, so what was drawn keeps its place in the whole. */
+export function resizedForm(f: Form, axis: 'w' | 'd', size: number): Form {
+  const now = planSize(f), cur = axis === 'w' ? now.w : now.d;
+  if (!(cur > 0.01) || !(size > 0.5)) return f;
+  const k = size / cur, sx = axis === 'w' ? k : 1, sz = axis === 'd' ? k : 1;
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  const P = (q: Pt): Pt => [r2(now.cx + (q[0] - now.cx) * sx), r2(now.cz + (q[1] - now.cz) * sz)];
+  const C = (c: Curve): Curve => ({ ...c, pts: c.pts.map(P) });
+  const flat = (r: number[]) => r.map((v, i) => (i % 2 ? r2(now.cz + (v - now.cz) * sz) : r2(now.cx + (v - now.cx) * sx)));
+  return {
+    ...f,
+    plan: C(f.plan),
+    keys: f.keys.map((q) => ({ ...q, dx: r2(q.dx * sx), dz: r2(q.dz * sz) })),
+    carves: f.carves.map((c): Carve => ({ ...c, ring: C(c.ring), ...(c.path ? { path: c.path.map((q) => ({ ...q, dx: r2(q.dx * sx), dz: r2(q.dz * sz) })) } : {}) })),
+    ...(f.spaces ? { spaces: f.spaces.map((sp) => ({ ...sp, ring: C(sp.ring) })) } : {}),
+    ...(f.floorPlans ? { floorPlans: f.floorPlans.map((fp) => ({ ...fp, units: fp.units.map((u) => ({ ...u, ring: flat(u.ring) })) })) } : {}),
+  };
+}
