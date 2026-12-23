@@ -10,7 +10,7 @@ import { loadTile, type TileData } from '../data/tile';
 import { loadGlobal, loadManifest, type RegionManifest } from '../data/region';
 import { RegionStream } from './stream';
 import { Overview } from '../scene/overview';
-import { Districts, districtShow, type District } from '../editor/districts';
+import { Districts, type Spot } from '../editor/districts';
 import { frameMove, mapHome, moveMap, movePoint } from '../doc/frames';
 import { landuseRect } from '../render/materials';
 import { Heightfield } from '../geo/heightfield';
@@ -1005,17 +1005,18 @@ export class App implements AppApi {
   get viewHeight() { return mode.value === '2d' ? this.E.view.h / this.E.view.scale : 2 * this.controls.currentDist * Math.tan((this.controls.lens * Math.PI) / 360); }
   drawDistricts() {
     const D = this.districts, E = this.E;
-    D.show = viewing.value ? districtShow(this.viewHeight) : 0;
-    if (!D.show) return;
+    if (!D.look(viewing.value ? this.viewHeight : null)) return;
     const O = this.overview, d3 = mode.value !== '2d';
     D.draw(E.ctx, E.view.w, E.view.h, (x, z) => E.view.toScreen(x, z), d3 ? this.engine.camera : null, (x, z) => (O?.ready ? O.height(x, z) : 0));
   }
-  /** Into a district: near enough that its streets and buildings are there. */
-  enter(d: District) {
+  /** Into a district, an area or a locale: a large district as far as its areas, the others down to their streets. */
+  enter(d: Spot) {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const r of d.rings) for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
     this.districts.hover = null;
-    this.flyTo(d.x, d.z, Math.min(2800, Math.max(900, Math.max(x1 - x0, z1 - z0) * 0.9)));
+    const across = d.rings.length ? Math.max(x1 - x0, z1 - z0) : 0;
+    if (d.areas && this.districts.show.area < 0.5) this.flyTo((x0 + x1) / 2, (z0 + z1) / 2, Math.min(7000, Math.max(4600, across * 1.2)) / (2 * Math.tan((this.controls.lens * Math.PI) / 360)));
+    else this.flyTo(d.x, d.z, Math.min(2800, Math.max(700, across * 0.9)));
   }
 
   private overviewKey = '';

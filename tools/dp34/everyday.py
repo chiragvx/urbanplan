@@ -35,3 +35,16 @@ SPLIT = [
     ('Dharavi', 'Dadar West', [(19.02070, 72.84340), (19.02030, 72.84400), (19.02010, 72.84420), (19.01920, 72.84560)]),
     ('Dharavi', 'Matunga', [(19.03030, 72.84800), (19.03060, 72.84850), (19.03120, 72.84900), (19.03230, 72.84970), (19.03380, 72.85080), (19.03440, 72.85140), (19.03440, 72.85180), (19.03390, 72.85300)]),
 ]
+# the areas inside a large district: its divisions, by the name of the best-known place in each (the official name where none is)
+AREA = {
+    'BANDRA-A': 'Bandra Station', 'BANDRA-B': 'Bandstand', 'BANDRA-C': 'Pali Hill', 'BANDRA-F': 'Linking Road', 'BANDRA-I': 'Prabhat Colony', 'KOLEKALYAN': 'Kalina',
+    'KURLA - 1': 'Jarimari', 'KURLA - 2': 'Kamani', 'KURLA - 4': 'Kurla Station', 'ANDHERI': 'D N Nagar', 'AMBIVALI': 'Amboli', 'MULGAON': 'MIDC', 'KONDIVATA': 'Kondivita', 'VYARAVALI': 'SEEPZ',
+    'TUNGWE': 'Tunga', 'PAHADI GOREGAON-E': 'Pahadi', 'PAHADI EKSAR': 'Goregaon Station', 'CHINCHAVALI': 'Gokuldham', 'DINDOSHI': 'Yashodham', 'AAREY': 'Aarey', 'SAAI': 'Sai',
+    'MALAD-SOUTH': 'Malad West', 'MALAD-NORTH': 'Malad West', 'MALAD-E': 'Malad East', 'VALNAI': 'Orlem', 'AAKSE': 'Aksa', 'SHIMPAVALI': 'Kora Kendra', 'VIKHROLI': 'Godrej', 'HARIYALI-E': 'Kannamwar Nagar',
+    'KANJUR-W': 'Kanjur', 'BHANDUP-W': 'Bhandup', 'WADHAVALI': 'Wadavli', 'MANDALE': 'Mandala', 'KOLEKALYAN UNIVERSITY': 'BKC', 'PARIGHIKARI': 'BKC', 'GHATKOPAR KIROL': 'Ghatkopar',
+}
+# (district, division) where that differs
+AREA_IN = {
+    ('Borivali East', 'EKSAR'): 'Daulat Nagar', ('Borivali East', 'DAHISAR'): 'Rashtriya Udyan', ('Govandi', 'BORLA'): 'Govandi Village', ('Kandivali East', 'POISAR'): 'Thakur Village',
+    ('National Park', 'POISAR'): 'Tulsi', ('Andheri East', 'ANDHERI'): 'Andheri Station', ('Vikhroli West', 'VIKHROLI'): 'Godrej Hillside',
+}
