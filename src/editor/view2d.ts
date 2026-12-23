@@ -52,6 +52,8 @@ export class PlanView {
     if (a && there) { this.cx = a.cx; this.cz = a.cz; this.scale = a.scale; this.apply(); }
   }
 
+  get moving() { return this.anim !== null; }
+
   /** Advance animation; true while moving. */
   tick(now: number): boolean {
     const a = this.anim;

@@ -112,7 +112,7 @@ export class CityControls {
   /** Over the city to a point; up and down again on the way when it's far. */
   flyTo(x: number, z: number, dist: number) {
     const hop = Math.hypot(x - this.cur.x, z - this.cur.z);
-    this.glide({ x, z, y: this.heightAt(x, z), dist: clamp(dist, this.minDist, this.maxDist), pitch: clamp(this.cur.pitch, 0.6, 1) }, 0, clamp(0.7 + hop / 6000, 0.7, 1.8), undefined, clamp(hop * 0.3, 0, 2500));
+    this.glide({ x, z, y: this.heightAt(x, z), dist: clamp(dist, this.minDist, this.maxDist), pitch: clamp(this.cur.pitch, 0.6, 1) }, 0, clamp(0.7 + hop / 6000, 0.7, 1.8), undefined, clamp(hop * 0.1, 0, 600)); // (higher, and the whole city is drawn on the way)
   }
 
   private step(dt: number) {

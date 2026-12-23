@@ -115,16 +115,16 @@ const STATIC: Route[] = [
     head: {
       title: `${SITE_NAME}: from a plot to a project`,
       description: 'See what a plot in Pune or Mumbai can hold under UDCPR or DCPR, what it’s worth and what the authority will ask for. Check a plot’s DP free.',
-      image: IMG.studio, imageAlt: ALT.studio, preload: 'site/pro-hero.webp',
+      image: IMG.studio, imageAlt: ALT.studio, preload: 'site/map-hero.webp',
       ld: (url) => [
         { '@type': 'WebSite', '@id': url('#site'), name: SITE_NAME, url: url(''), inLanguage: 'en-IN', publisher: { '@id': url('#org') } },
         org(url), app(url),
       ],
     },
-    images: ['site/pro-hero.webp', 'site/pro-scheme.webp', 'site/pro-design.webp', 'site/pro-money.webp', 'site/pro-approval.webp', 'site/report-cover.webp'],
+    images: ['site/map-hero.webp', 'site/pro-scheme.webp', 'site/pro-design.webp', 'site/pro-money.webp', 'site/pro-approval.webp', 'site/report-cover.webp'],
   },
   {
-    // (the city editor: kept off the website and out of search for now; nothing links here)
+    // (the city editor: kept out of search, as its page is an app)
     path: 'app/', priority: 0, updated: SITE_UPDATED,
     head: {
       title: 'The city editor: Pune and Mumbai in 2D and 3D',

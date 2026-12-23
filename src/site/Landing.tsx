@@ -1,11 +1,13 @@
-// The landing page, about Pro: what it does for a plot, the buildings it can make (any shape, any use), its six
-// steps with a picture of each, what it covers, the report it makes, and one call to start. The free tools (the DP
+// The landing page. It starts where the product does, at the live map; then the three things to do from it (look,
+// change the city, design a plot), and Pro in more depth: the buildings it can make (any shape, any use), its six
+// steps with a picture of each, what it covers and the report it makes. The free tools (the DP
 // check, the FSI calculators, the guides) get a line, not a section.
 // Black and white; the animated dither only in the brand (the mark, the closing band). Sections ease in as they
 // scroll into view (not when motion is reduced, and never hidden without JavaScript).
 import { useEffect, useState } from 'preact/hooks';
-import { DASH, href, Icon, Page, PRO, StartLink } from './ui';
+import { DASH, href, Icon, liveMap, Page, StartLink } from './ui';
 import { authReady, session } from '../auth/auth';
+import { PRODUCTS } from '../suite/products';
 import { Dither } from '../theme/Dither';
 import { FormMorph } from './FormMorph';
 
@@ -85,16 +87,31 @@ export function Landing() {
     <Page current="landing">
       <section class="hero">
         <div class="wrap">
-          <a class="pill" href="#pro"><i />UrbanPlan Pro · Beta · Pune and Mumbai</a>
-          <h1>From a plot to a project.</h1>
-          <p class="lede">Homes, a shop, an office or a clinic; to sell, for a client or for your own use. What a plot can hold under the rules, what it costs, and what the authority will ask for. Worked out in your browser, as you change it.</p>
+          <span class="pill"><i />Free · Pune and Mumbai · Nothing to install</span>
+          <h1>Your city, live in 3D.</h1>
+          <p class="lede">Every mapped road and building in Pune and Mumbai, in 2D and 3D. Look around, change a street, or draw a plot and see what it can hold.</p>
           <div class="cta-row">
-            <StartLink class="btn btn-primary btn-lg">Start a project <Icon.arrow /></StartLink>
-            <a class="btn btn-lg" href={REPORT} target="_blank" rel="noopener">See a sample report</a>
+            <a class="btn btn-primary btn-lg" href={liveMap()}>Open the map <Icon.arrow /></a>
+            <StartLink class="btn btn-lg">Design a plot</StartLink>
           </div>
-          <a class="frame hero-shot" href={PRO} aria-label="Open UrbanPlan Pro">
-            <img width={1440} height={900} src={img('pro-hero.webp')} alt="UrbanPlan Pro: two twelve-storey towers on a plot in Baner, Pune, in 3D, with the scheme panel and the results bar." fetchpriority="high" />
+          <a class="frame hero-shot" href={liveMap('pune', [18.537, 73.893])} aria-label="Open the live map at Koregaon Park, Pune">
+            <img width={1280} height={800} src={img('map-hero.webp')} alt="The UrbanPlan live map over Koregaon Park, Pune, in 3D: the river, the roads, the buildings and the parks." fetchpriority="high" />
           </a>
+          <p class="hero-cities">Go straight to <a href={liveMap('pune')}>Pune</a> or <a href={liveMap('mumbai')}>Mumbai</a></p>
+        </div>
+      </section>
+
+      <section class="section" id="suite">
+        <div class="wrap">
+          <div class="section-head center reveal">
+            <h2>Start on the map.</h2>
+            <p>One city, three things to do in it. Each opens where you’re looking.</p>
+          </div>
+          <ol class="suite reveal">
+            <li><a href={liveMap()}><small>1 · {PRODUCTS[0].name}</small><b>Look</b><span>Fly over the city, or flatten it to a plan. Search a road, building or place, and tap it for its width or height.</span><em>Open the map <Icon.arrow /></em></a></li>
+            <li><a href={href('app/')}><small>2 · {PRODUCTS[1].name}</small><b>Change</b><span>Widen a road, add a footpath, a flyover or a park, and see it in 3D. Needs a computer.</span><em>Open the editor <Icon.arrow /></em></a></li>
+            <li><a href="#pro"><small>3 · {PRODUCTS[2].name}</small><b>Design</b><span>Draw a plot. See what the rules allow, what it costs and what the authority will ask for.</span><em>See how <Icon.arrow /></em></a></li>
+          </ol>
         </div>
       </section>
 
@@ -111,8 +128,8 @@ export function Landing() {
       <section class="section" id="pro">
         <div class="wrap">
           <div class="section-head center reveal">
-            <h2>Six steps, plot to approval.</h2>
-            <p>Draw the site, set the look, shape the buildings. Every number follows as you go.</p>
+            <h2>From a plot to a project.</h2>
+            <p>Six steps in Pro, plot to approval. Draw the site, set the look, shape the buildings. Every number follows as you go.</p>
           </div>
           <Steps />
         </div>
@@ -147,10 +164,11 @@ export function Landing() {
       <section class="wrap">
         <div class="end reveal">
           <Dither field="band" cell={4} inverse class="end-art" />
-          <h2>Start with your plot.</h2>
+          <h2>Start with your street.</h2>
           <p>Free in beta. Nothing to install.</p>
           <div class="cta-row">
-            <StartLink class="btn btn-primary btn-lg">Start a project <Icon.arrow /></StartLink>
+            <a class="btn btn-primary btn-lg" href={liveMap()}>Open the map <Icon.arrow /></a>
+            <StartLink class="btn btn-lg">Design a plot</StartLink>
             {authReady && (signedIn ? <a class="btn btn-lg" href={DASH}>Your dashboard</a> : <a class="btn btn-lg" href={href('signup/')}>Create an account</a>)}
           </div>
         </div>

@@ -27,8 +27,9 @@ const TOURS: Record<TourName, Step[]> = {
     { target: '.bb-cats', title: 'Build', body: 'Roads, flyovers, junctions, buildings and parks: pick one, then click on the map to draw it. Hover any button for its name and key. Terrain is here too.' },
     { target: '.bb-tools', title: 'Change what’s there', body: 'Select and bend a road, move its points, split or join it, or bulldoze it. Ctrl+Z undoes anything.' },
     { target: '.bb-plot', title: 'Plan a plot', body: 'The solid button at the end of the bar. Draw round any site to see what the rules let you build there: FSI by road width, today and once the DP widens it. Then open it in Site Studio for a full scheme, its costs and a report.' },
-    { target: '.bb-btn[aria-label="Search and commands"]', title: 'Find anything', body: 'Search roads and places, things to build and every command. Ctrl+K, from anywhere.' },
-    { target: '.mapcard', title: 'Your map', body: 'Your edits are saved as you work: in this browser, and in your account once you sign in. New, open, versions, export and publish are in this menu.' },
+    { target: '#bar .find', title: 'Find anything', body: 'Search roads and places, things to build and every command. Ctrl+K, from anywhere.' },
+    { target: '.sb-title', title: 'Your map', body: 'Your edits are saved as you work: in this browser, and in your account once you sign in. New, open, versions, export and publish are in the menu beside its name.' },
+    { target: '.sb-done', title: 'Done, and back', body: 'Done puts the tools away and leaves you looking at your map. Edit brings them back, in the same place.' },
     { title: 'You’re set', body: 'A good first step: draw a plot round a site you know and see the most it can hold.', action: { label: 'Draw a plot', run: () => ui.E.setTool('plot') } },
   ],
   studio: [

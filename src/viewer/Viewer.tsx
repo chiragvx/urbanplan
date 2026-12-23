@@ -1,10 +1,16 @@
 // UrbanPlan's viewer: the city in 3D and 2D for anyone, on a computer or a phone, with nothing to edit
 // (docs/plans/suite.md). Search, the two views, what's laid over the plan, share; a tap on anything opens its card.
+import { createPortal } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cities, type CityEntry } from '../app/cities';
 import { docVersion, dpRegionsOn, hover, mode, modeGoal, selection, select, toast } from '../editor/state';
 import type { Item } from '../search/find';
+import { isPhone } from '../device';
+import { BarStart } from '../suite/Bar';
+import { editorLink } from '../suite/links';
+import { toEditor } from '../suite/swap';
 import { Dither } from '../theme/Dither';
+import { AccountButton } from '../ui/account';
 import { Icon } from '../ui/components';
 import { ui } from '../ui/ctx';
 import { dark, toggleTheme } from '../ui/theme';
@@ -27,7 +33,8 @@ export function Viewer(p: { city?: string }) {
   const [searching, setSearching] = useState(false);
   const [found, setFound] = useState<Item | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
-  const m = ui.doc.meta, name = new URLSearchParams(location.search).has('map') ? m.name : p.city ?? 'City';
+  const m = ui.doc.meta, at = new URLSearchParams(location.search), name = at.has('map') ? m.name : p.city ?? 'City';
+  const mine = !at.has('map') && (at.has('local') || at.has('project')) && ui.doc.editCount > 0;
 
   const clear = () => { setFound(null); setPlace(null); ui.app.forget(); };
   const pick = (it: Item) => {
@@ -42,7 +49,7 @@ export function Viewer(p: { city?: string }) {
     return () => clearTimeout(t);
   }, [hint]);
   useEffect(() => {
-    const { E, app } = ui, c = app.controls;
+    const { E, app } = ui, c = app.controls, was = { pick: E.canPick, click: c.onClick, hover: c.onHover };
     E.canPick = canPick;
     let last = { t: 0, x: 0, y: 0 };
     const tap = (x: number, y: number) => {
@@ -72,10 +79,17 @@ export function Viewer(p: { city?: string }) {
     };
     const leave = () => { if (hover.value) { hover.value = null; E.overlayDirty = true; } };
     app.engine.canvas.addEventListener('pointerleave', leave);
-    planHands(app, tap);
+    const letGo = planHands(app, tap);
     // (the link named a plot)
     const id = new URLSearchParams(location.search).get('plot'), o = id ? ui.doc.get<'plot'>(id) : null;
     if (o?.kind === 'plot') { setPlace({ kind: 'plot', id: o.id, x: o.ring[0], z: o.ring[1] }); select([{ kind: 'plot', id: o.id }]); }
+    // (Edit: the map's own hands come back)
+    return () => {
+      letGo(); leave();
+      app.engine.canvas.removeEventListener('pointerleave', leave);
+      app.engine.canvas.style.cursor = '';
+      E.canPick = was.pick; c.onClick = was.click; c.onHover = was.hover;
+    };
   }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -97,13 +111,22 @@ export function Viewer(p: { city?: string }) {
   const goal = modeGoal.value;
   return (
     <>
-      <div class={`pv-top ${searching ? 'finding' : ''}`}>
-        <a class="pv-chip" href={`${BASE}map/?cities`} title="All cities"><Dither field="mark" cell={2} class="mark" /><span class="clip">{name}</span></a>
-        <button class="pv-btn pv-find" aria-label="Search" onClick={() => { setHint(false); setSearching(true); }}><Icon.search size={18} /><span>Roads, buildings, places</span><kbd>Ctrl K</kbd></button>
-        <span class="spacer" />
-        <Layers />
-        <button class="pv-btn" aria-label="Share this view" title="Share this view" onClick={() => ui.app.shareView(`${name} on UrbanPlan`)}><Icon.share size={18} /></button>
-      </div>
+      {createPortal(
+        <header class="sb">
+          <BarStart here="viewer" ways={{ ...(isPhone() ? {} : { editor: { href: editorLink(ui.app), go: () => void toEditor() } }), pro: { href: `${BASE}pro/`, go: place?.kind === 'plot' && !isPhone() ? () => void ui.E.openPro(place.id) : undefined } }} />
+          <span class="sb-rule" />
+          <a class="sb-btn pv-city-btn" href={`${BASE}map/?cities`} title="Another city"><span class="clip">{name}</span></a>
+          {mine && <span class="sb-saved" title={`This map has your changes on it: ${ui.doc.editSummary}`}><i />With your changes</span>}
+          <span class="sb-gap" />
+          <Layers />
+          {!isPhone() && <a class="sb-btn line" href={editorLink(ui.app)} title="Change this map’s roads and public space" onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); void toEditor(); }}>Edit</a>}
+          <div class="pv-finder">
+            <button class="sb-btn find" aria-label="Search" onClick={() => { setHint(false); setSearching(true); }}><Icon.search size={17} /><span>Roads, buildings, places</span><kbd>Ctrl K</kbd></button>
+            {searching && <Search close={() => setSearching(false)} pick={pick} />}
+          </div>
+          <button class="sb-btn icon" aria-label="Share this view" title="Share this view" onClick={() => ui.app.shareView(`${name} on UrbanPlan`)}><Icon.share size={17} /></button>
+          <AccountButton />
+        </header>, document.getElementById('bar')!)}
       <div class="pv-side">
         {mode.value === '3d' && goal === '3d' && <button class="pv-btn" aria-label="Turn to north" title="Turn to north" onClick={() => ui.app.controls.faceNorth()}>N</button>}
         <div class="pv-views" role="group" aria-label="View">
@@ -113,7 +136,6 @@ export function Viewer(p: { city?: string }) {
       {found && <Pin it={found} close={clear} />}
       {place?.kind === 'ground' && <Dot x={place.x} z={place.z} />}
       {place && <Card at={place} close={clear} />}
-      {searching && <Search close={() => setSearching(false)} pick={pick} />}
       {hint && !place && <p class="pv-hint" role="status">{touch ? 'Drag to move · pinch to zoom and turn · two fingers up or down to tilt · tap for details' : 'Drag to move · right-drag to turn · scroll to zoom · click anything for details'}</p>}
       <Credits />
     </>
@@ -159,7 +181,7 @@ function Layers() {
   };
   return (
     <div class="pv-layers" ref={el}>
-      <button class={`pv-btn ${now !== 'none' ? 'on' : ''}`} aria-label="Layers and theme" title="Layers and theme" aria-expanded={open} onClick={() => setOpen(!open)}><Icon.layers size={18} /></button>
+      <button class={`sb-btn icon ${now !== 'none' ? 'on' : ''}`} aria-label="Layers and theme" title="Layers and theme" aria-expanded={open} onClick={() => setOpen(!open)}><Icon.layers size={18} /></button>
       {open && (
         <div class="pv-menu">
           <fieldset>

@@ -105,8 +105,11 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .logo.big { font-size: 40px; letter-spacing: var(--up-track); }
 
 /* ---------- layout: full-bleed map, corner buttons, panels, the bottom bar (Cities: Skylines) ---------- */
-#shell { position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
-#stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--stage); --map-l: 0px; --map-r: 0px; }
+#shell { position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+/* the bar every product shares (./suite/bar.css), over the map's own */
+#bar { position: relative; z-index: 20; min-width: 0; }
+body.studio-on #bar { display: none; }
+#stage { position: relative; grid-row: 2; min-width: 0; min-height: 0; overflow: hidden; background: var(--stage); --map-l: 0px; --map-r: 0px; }
 #stage > canvas { position: absolute; top: 0; left: var(--map-l); right: var(--map-r); bottom: var(--dock-h); width: calc(100% - var(--map-l) - var(--map-r)); height: calc(100% - var(--dock-h)); display: block; touch-action: none; }
 #overlay { z-index: 2; }
 #stage-ui { position: absolute; top: 0; left: var(--map-l); right: var(--map-r); bottom: var(--dock-h); pointer-events: none; z-index: 3; }
@@ -115,7 +118,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
 #left { position: absolute; top: var(--corner-h); left: var(--gap); bottom: calc(var(--dock-h) + var(--gap)); width: var(--tp-w); display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; z-index: 8; }
 #left > * { pointer-events: auto; }
 /* info panels: a rail of icons on the right edge, the open panel beside it */
-#right { position: absolute; top: var(--corner-h); right: var(--gap); bottom: calc(var(--dock-h) + var(--gap)); display: flex; flex-direction: row-reverse; gap: 8px; align-items: flex-start; pointer-events: none; z-index: 8; }
+#right { position: absolute; top: var(--gap); right: var(--gap); bottom: calc(var(--dock-h) + var(--gap)); display: flex; flex-direction: row-reverse; gap: 8px; align-items: flex-start; pointer-events: none; z-index: 8; }
 #right > * { pointer-events: auto; }
 #dock { position: absolute; left: 0; right: 0; bottom: 0; height: var(--dock-h); z-index: 9; }
 
@@ -145,7 +148,6 @@ a { color: var(--accent); text-underline-offset: 3px; }
 /* ---------- map corners: info views (left), help & settings (right) ---------- */
 .corner { position: absolute; top: var(--gap); display: flex; gap: 4px; align-items: center; }
 .corner-tl { left: var(--gap); }
-.corner-tr { right: var(--gap); }
 .corner .sq { width: 36px; height: 36px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--shadow-sm); }
 .corner .sq.on { background: var(--accent); }
 /* the account button (top right of the map, and the start menu) */
@@ -154,9 +156,6 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .account-initial { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; }
 a.logo { text-decoration: none; color: inherit; }
 .corner-label { margin-left: 6px; padding: 3px 9px; border-radius: 99px; background: var(--glass); border: 1px solid var(--line-2); font-size: 12px; font-weight: 600; color: var(--text); pointer-events: none !important; }
-
-.map-name { border: 1px solid transparent; background: transparent; font: 600 13px var(--up-font-body); padding: 1px 4px; margin-left: -4px; border-radius: 6px; min-width: 60px; width: 100%; color: var(--text); text-overflow: ellipsis; }
-.map-name:hover, .map-name:focus { border-color: var(--line-2); background: var(--panel); outline: none; }
 .saved { color: var(--muted); white-space: nowrap; }
 .saved.dirty { color: var(--text); font-weight: 600; }
 .icon-btn { border: none; background: transparent; padding: 6px; border-radius: 7px; color: var(--text); }
@@ -190,12 +189,6 @@ a.logo { text-decoration: none; color: inherit; }
 .bar { flex: 1; min-height: 0; display: flex; align-items: center; gap: 4px; padding: 0 10px; }
 .status { height: var(--status-h); flex: none; display: flex; align-items: center; gap: 16px; padding: 0 12px; background: var(--panel); border-top: 1px solid var(--line); font-size: 11.5px; white-space: nowrap; overflow: hidden; }
 .st-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
-.mapcard { display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; background: none; border: 1px solid var(--line); border-radius: 12px; min-width: 0; width: 240px; flex: 0 1 240px; margin-right: 4px; }
-.logo-menu .menu-btn { padding: 0; border-radius: 9px; }
-.logo-badge { width: 32px; height: 32px; border-radius: 9px; overflow: hidden; display: block; }
-.logo-badge .mark { width: 100%; height: 100%; display: block; }
-.mapcard-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.mapcard-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bb-btn, .bb-cat, .bb-menu .menu-btn { width: 42px; height: 42px; padding: 0; justify-content: center; border: none; background: transparent; border-radius: 10px; color: var(--text); flex: none; }
 .bb-btn:hover:not(:disabled):not(.on), .bb-cat:hover:not(:disabled):not(.on), .bb-menu .menu-btn:hover { background: var(--panel-2); }
 .bb-btn.on { background: var(--up-nav-on); box-shadow: var(--up-nav-on-ring); color: var(--text); }
@@ -509,13 +502,11 @@ button.small.on { background: var(--accent-soft); border-color: var(--accent); c
 
 /* ---------- smaller screens ---------- */
 @media (max-width: 1360px) {
-  .mapcard { width: 190px; flex-basis: 190px; }
   .bb-btn, .bb-cat, .bb-menu .menu-btn { width: 38px; height: 38px; }
 }
 @media (max-width: 1100px) {
   :root { --tp-w: 330px; }
-  .mapcard { width: 150px; flex-basis: 150px; }
-  .mapcard-sub, .tb-label, .corner-label { display: none; }
+  .tb-label, .corner-label { display: none; }
   :root[data-panels="docked"] #stage { --map-r: 330px; }
   :root[data-panels="docked"] .card.left { width: 264px; }
 }
@@ -527,7 +518,6 @@ button.small.on { background: var(--accent-soft); border-color: var(--accent); c
 }
 @media (max-width: 720px) {
   :root { --gap: 8px; }
-  .mapcard { display: none; }
   .corner-tl { right: 140px; overflow-x: auto; scrollbar-width: none; }
   .buildbar { width: calc(100% - 16px); }
   .bb-title { display: none; }

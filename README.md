@@ -27,7 +27,7 @@ The site is static pages around the editor, all built and prerendered by `npm ru
 |---|---|
 | `/` | landing page (`index.html`); old editor links (`/?map=…`, `/?region=…`) forward to `/app/` |
 | `/map/` | the viewer: the city in 2D and 3D, nothing to edit (`map/index.html`, `src/viewer/`); what a phone gets for `/app/` too. Plan: [docs/plans/suite.md](docs/plans/suite.md) |
-| `/app/` | the editor (`app/index.html`, `src/main.ts`) |
+| `/app/` | the editor (`app/index.html`, `src/main.ts`). *Edit* and *Done* switch between it and `/map/` without loading a page (`src/suite/swap.ts`); the bar on both, and on Pro, is `src/suite/Bar.tsx` |
 | `/pricing/`, `/terms/`, `/privacy/` | pricing and the beta's terms and privacy notice |
 | `/guides/`, `/guides/<slug>/` | guides: FSI, setbacks, TDR, DP roads … (`src/site/Guide.tsx`, words in `src/site/guides/data.ts`) |
 | `/pune/`, `/mumbai/`, `/<city>/<slug>/` | city and place pages (`src/site/Place.tsx`, `src/site/places/data.ts`) |

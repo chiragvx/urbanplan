@@ -1,7 +1,6 @@
-// The map's frame, Cities: Skylines style: info views and help in the top corners, the bottom bar (the map, the build
-// categories, the tools, the view, publish) with a status strip under it, a hint that follows the cursor, the
+// The map's frame, Cities: Skylines style: info views in the top corner, the bottom bar (the build categories, the
+// tools, the view, plots) with a status strip under it (the map's name, search and share are in ./EditorBar.tsx), a hint that follows the cursor, the
 // command palette, toasts and the read-only banner.
-import { cloudOn, cloudState } from '../app/cloud';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   cursor, dialog, docVersion, dpRegionsOn, terrainView, mode, paletteOpen, pointer, readOnly, selection, stale3d, status, tool, xray, zoomScale, accuracyView, select, osmCompare,
@@ -16,16 +15,12 @@ import { paletteVisible, revealAsset } from './BuildPalette';
 import { DRAW_TOOLS, drawingCategory, howTo } from './DrawStrip';
 import './hovercard';
 import './chrome.css';
-import { dark, toggleTheme } from './theme';
-import { AccountButton } from './account';
-import { Dither } from '../theme/Dither';
 import { fmtVol } from '../editor/terraintool';
 import type { Tool } from '../editor/state';
 
 type IconFn = (p: { size?: number }) => preact.JSX.Element;
 
 const cmd = (id: string) => COMMANDS.find((c) => c.id === id)!;
-const item = (id: string) => { const c = cmd(id); return { label: c.label, keys: c.keys, run: () => c.run(ui.E), disabled: c.enabled ? !c.enabled(ui.E) : false }; };
 
 // ---------------- info views (top left) ----------------
 
@@ -45,7 +40,7 @@ function pickView(v: typeof VIEWS[number], stack: boolean) {
   v.run();
 }
 
-/** The top corners of the map: info views (left), help and settings (right). */
+/** The top left corner of the map: info views. */
 export function MapCorners() {
   void docVersion.value;
   const on = VIEWS.filter((v) => v.on());
@@ -58,12 +53,6 @@ export function MapCorners() {
           </button>
         ))}
         {on.length > 0 && <span class="corner-label">{on.map((v) => v.label).join(' + ')}</span>}
-      </div>
-      <div class="corner corner-tr" onPointerDown={(e) => e.stopPropagation()}>
-        <button class="sq" aria-label={dark.value ? 'Light theme' : 'Dark theme'} title={`${dark.value ? 'Light' : 'Dark'} theme`} onClick={toggleTheme}>{dark.value ? <Icon.sun size={17} /> : <Icon.moon size={17} />}</button>
-        <button class="sq" aria-label="Help" title="Help and keyboard shortcuts (?)" onClick={() => { dialog.value = 'help'; }}><Icon.help size={17} /></button>
-        <button class="sq" aria-label="Settings" title="Settings" onClick={() => { dialog.value = 'settings'; }}><Icon.gear size={17} /></button>
-        <AccountButton leave={(url) => void ui.app.leaveTo(url)} />
       </div>
     </>
   );
@@ -97,16 +86,12 @@ function useTally() {
 export function Dock() {
   void docVersion.value;
   const ro = readOnly.value;
-  const d = ui.doc;
-  const dirty = d.dirty;
-  const cs = cloudState.value;
   const c = cursor.value;
   const ll = c ? ui.app.toLatLon(c[0], c[1]) : null;
   const sel = selection.value;
   const buildOn = paletteVisible();
   const t = tool.value;
   const tally = useTally();
-  const [name, setName] = useState<string | null>(null);
   const drawing = DRAW_TOOLS.includes(t);
   const catOn = (id: Category) => (buildOpen.value ? uiCategory(buildCat.value) === id : drawing && drawingCategory() === id);
   // a category's palette opens (above the drawing strip while drawing); clicking the open one folds it away
@@ -123,22 +108,7 @@ export function Dock() {
   return (
     <footer class="dock" onPointerDown={(e) => e.stopPropagation()}>
       <div class="bar bar3">
-        <div class="bar-l">
-        <div class="mapcard">
-          <Menu class="logo-menu" title="Map: new, open, save, export, publish" label={<span class="logo-badge" role="img" aria-label="Map menu"><Dither field="mark" cell={2} class="mark" /></span>} items={[
-            item('file.home'), 'sep', item('file.new'), item('file.open'), 'sep', item('file.save'), item('file.saveas'), item('file.download'), ...(cloudOn() ? [item('file.versions')] : []), 'sep', item('file.export'), item('file.publish'), 'sep', item('file.settings'), item('help.tour'), item('help.keys'), item('help.about'),
-          ]} />
-          <div class="mapcard-text">
-            <input class="map-name" value={name ?? d.meta.name} disabled={ro} aria-label="Map name"
-              onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)}
-              onBlur={() => { if (name !== null) { ui.app.rename(name.trim() || 'Untitled map'); setName(null); } }}
-              onKeyDown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
-            <span class="mapcard-sub" title="What you’ve changed on this map">{tally.km >= 0.01 ? `${tally.km.toFixed(2)} km new road · ` : ''}{d.editSummary}</span>
-          </div>
-        </div>
-        <button class="bb-btn" aria-label="Undo" title={`Undo ${d.undoLabel ?? ''} (${prettyKeys('Ctrl+Z')})`} disabled={!d.canUndo || ro} onClick={() => d.undo()}><Icon.undo size={18} /></button>
-        <button class="bb-btn" aria-label="Redo" title={`Redo ${d.redoLabel ?? ''} (${prettyKeys('Ctrl+Shift+Z')})`} disabled={!d.canRedo || ro} onClick={() => d.redo()}><Icon.redo size={18} /></button>
-        </div>
+        <div class="bar-l">{tally.km >= 0.01 && <span class="bar-note">{tally.km.toFixed(2)} km new road</span>}</div>
         <div class="bb-cats">
           {CATEGORIES.map((k) => (
             <button key={k.id} class={`bb-cat ${buildOn && catOn(k.id) ? 'on' : ''}`} aria-label={k.label} title={`${k.label}: ${k.blurb} (O)`} data-tip-art={`cat:${k.id}`} disabled={ro} onClick={() => openCat(k.id)}>
@@ -154,23 +124,14 @@ export function Dock() {
         </div>
         <div class="bar-r">
         <div class="bb-tools">{TOOLS.map(toolBtn)}</div>
-        <button class="bb-btn" aria-label="Search and commands" title="Search roads, places, things to build, commands (Ctrl+K)" onClick={() => { paletteOpen.value = true; }}><Icon.search size={18} /></button>
         <div class="seg bb-mode">
           <button class={modeGoal.value === '2d' ? 'on' : ''} onClick={() => ui.E.setMode('2d')} title="2D plan (Tab)">2D</button>
           <button class={modeGoal.value === '3d' ? 'on' : ''} onClick={() => ui.E.setMode('3d')} title={`3D view (Tab)${stale3d.value && mode.value === '2d' ? ': refreshes when opened' : ''}`}>3D{stale3d.value && mode.value === '2d' ? <i class="dot own" /> : null}</button>
         </div>
-        {ro
-          ? <button class="primary" onClick={() => ui.app.fork()}>Edit a copy</button>
-          : <button class="bb-btn" aria-label="Publish" title="Publish: share the map as a link or in the gallery" onClick={() => { dialog.value = 'publish'; }}><Icon.share size={18} /></button>}
         <button class={`bb-plot ${t === 'plot' ? 'on' : ''}`} aria-label="Plot sandbox" title="Plot sandbox: draw a plot, see what the DP takes and what you can build, then open it in Site Studio (F)" disabled={ro} onClick={() => ui.E.setTool(t === 'plot' ? 'select' : 'plot')}><Icon.plot size={22} /></button>
         </div>
       </div>
       <div class="status">
-        {cs.s !== 'off' && !ro
-          ? <span class={`saved ${cs.s === 'error' || cs.s === 'offline' ? 'dirty' : ''}`} title={cs.s === 'error' ? `Not saved to your account: ${cs.msg ?? ''} (it is saved in this browser)` : cs.s === 'offline' ? 'Offline: saved in this browser, and to your account when back online' : cs.at ? `Saved to your account ${new Date(cs.at).toLocaleTimeString()}` : 'Saved to your account'}>
-              {cs.s === 'saving' ? 'Saving…' : cs.s === 'saved' ? '✓ Saved to account' : cs.s === 'offline' ? '○ Offline' : '! Not saved'}
-            </span>
-          : <span class={`saved ${dirty ? 'dirty' : ''}`} title={dirty ? 'Unsaved changes (autosaved in this browser)' : 'Saved'}>{ro ? 'View only' : dirty ? '● Unsaved' : '✓ Saved'}</span>}
         <span class="st-msg" title={status.value}>{status.value}</span>
         <span class="spacer" />
         {sel.length > 0 && <span>{sel.length} selected</span>}

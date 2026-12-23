@@ -4,7 +4,7 @@
 // relying on it (the page's <head> carries the same note as an HTML comment, see routes.ts `reviewNote`).
 import { CITY_LABEL, PLACES } from './places/data';
 import { Crumbs, MAPS, PlaceGroups } from './CityMap';
-import { href, Icon, Page, proStart } from './ui';
+import { href, Icon, liveMap, Page, proStart } from './ui';
 import { SITE_NAME } from './brand';
 import './place.css';
 
@@ -72,7 +72,8 @@ export function MapPageMr() {
                 ['विकास आराखडा', `जुनी PMC हद्द, ${M.dp!.sheets} नकाशे`],
                 ['नकाशा तयार केला', date(M.baked)],
               ]} />
-              <a class="btn btn-primary btn-lg btn-block" href={proStart('blank', 'pune')}>पुण्यातील भूखंडाचा हिशोब करा <Icon.arrow /></a>
+              <a class="btn btn-primary btn-lg btn-block" href={liveMap('pune')}>पुणे 3D मध्ये पाहा <Icon.arrow /></a>
+              <a class="btn btn-lg btn-block" href={proStart('blank', 'pune')}>पुण्यातील भूखंडाचा हिशोब करा</a>
               <p class="cta-note">{SITE_NAME} Pro मध्ये: UDCPR नुसार FSI, मार्जिन आणि उंची. सुरुवात मोफत.</p>
             </aside>
           </div>

@@ -12,7 +12,7 @@
 /* too narrow to keep the categories centred: one row, the map's name gives way first and the rest scrolls */
 @media (max-width: 1360px) {
   .dock .bar.bar3 { display: flex; overflow-x: auto; scrollbar-width: none; }
-  .bar3 .bar-l { flex: 1 1 0; min-width: 210px; }
+  .bar3 .bar-l { flex: 1 1 0; min-width: 0; }
   .bar3 .bb-cats, .bar3 .bar-r { flex: none; }
   .bar3 .bb-tools { padding: 0 4px; margin: 0; }
 }
@@ -22,3 +22,5 @@
   .bb-mode { margin: 0 2px; }
 }
 @media (max-width: 720px) { .bar3 .bar-l { flex: none; min-width: 0; } }
+
+.bar-note { padding-left: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

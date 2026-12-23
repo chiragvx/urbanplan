@@ -3,7 +3,8 @@
 import { mode, zoomScale } from '../editor/state';
 import type { App } from '../app/app';
 
-export function planHands(app: App, tap: (x: number, y: number) => void) {
+export function planHands(app: App, tap: (x: number, y: number) => void): () => void {
+  const stop = new AbortController(), opt = { capture: true, signal: stop.signal };
   const el = app.engine.canvas, { E, controls } = app, on = new Map<number, { x: number; y: number }>();
   let from = { x: 0, y: 0 }, still = false, last = { x: 0, y: 0, d: 0 };
   const plan = () => mode.value === '2d';
@@ -17,7 +18,7 @@ export function planHands(app: App, tap: (x: number, y: number) => void) {
     still = on.size === 1 && e.button === 0;
     from = { x: e.clientX, y: e.clientY };
     last = at();
-  }, true);
+  }, opt);
   el.addEventListener('pointermove', (e) => {
     const p = on.get(e.pointerId);
     if (!p) return;
@@ -31,7 +32,7 @@ export function planHands(app: App, tap: (x: number, y: number) => void) {
     if (now.d && last.d) E.view.zoomAt(now.x - r.left, now.y - r.top, now.d / last.d);
     last = now;
     drawn();
-  }, true);
+  }, opt);
   const end = (e: PointerEvent) => {
     if (!on.delete(e.pointerId)) return;
     e.stopImmediatePropagation();
@@ -39,8 +40,9 @@ export function planHands(app: App, tap: (x: number, y: number) => void) {
     if (still && plan() && e.type === 'pointerup') tap(e.clientX, e.clientY);
     still = false;
   };
-  el.addEventListener('pointerup', end, true);
-  el.addEventListener('pointercancel', end, true);
+  el.addEventListener('pointerup', end, opt);
+  el.addEventListener('pointercancel', end, opt);
   // (the editor's wheel knows both views, and a trackpad's two fingers from a mouse)
-  el.addEventListener('wheel', (e) => { e.stopImmediatePropagation(); E.wheel(e); }, { capture: true, passive: false });
+  el.addEventListener('wheel', (e) => { e.stopImmediatePropagation(); E.wheel(e); }, { ...opt, passive: false });
+  return () => stop.abort();
 }

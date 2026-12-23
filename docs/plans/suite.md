@@ -1,6 +1,6 @@
 # UrbanPlan as one suite
 
-Written and approved 2026-12-23, with the recommended choices in section 7. Steps 0 and 1 are built, not published.
+Written and approved 2026-12-23, with the recommended choices in section 7. Steps 0 to 3 are live.
 
 **The order of the products, from the product owner:** the 2D/3D viewer is the main offering, the city editor is second, UrbanPlan Pro (plots and buildings) is third, and more products will follow.
 
@@ -71,10 +71,10 @@ Each step can ship alone, and nothing saved is lost at any point.
 
 | # | Step | What you'll see | Size |
 |---|---|---|---|
-| **0** | **Plot handover** (built, not published) | *Design in UrbanPlan Pro* on a plot, *Map* back; the same plot reopens the same project | Done |
-| **1** | **The viewer** (built, not published) | `/map/` on computers, with search and tap cards; the phone view is the same product | Done |
-| **2** | **The shared bar** | One bar and switcher in the viewer, editor and Pro; *Edit* / *Done* in place | Medium |
-| **3** | **The front door** | The website leads with the viewer: *Open the map* first, *Design a plot* second; city pages open the viewer at their place | Small |
+| **0** | **Plot handover** (live) | *Design in UrbanPlan Pro* on a plot, *Map* back; the same plot reopens the same project | Done |
+| **1** | **The viewer** (live) | `/map/` on computers, with search and tap cards; the phone view is the same product | Done |
+| **2** | **The shared bar** (live) | One bar and switcher in the viewer, editor and Pro; *Edit* / *Done* in place | Medium |
+| **3** | **The front door** (live) | The website leads with the viewer: *Open the map* first, *Design a plot* second; city pages open the viewer at their place | Small |
 | **4** | **One project** | Maps and their schemes together on the dashboard; the handover works across devices | Medium, needs a database change |
 | **5** | **The city in Pro, the scheme on the map** | Real surroundings in Pro; designs standing in the 3D city | Large |
 | **6** | **Retire Site Studio** | Its old plots open in Pro; its code removed | Small |

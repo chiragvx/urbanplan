@@ -1,0 +1,39 @@
+/* The shared bar (./Bar.tsx): 52 px along the top of the viewer, the editor and Pro. Only the shared theme's tokens. */
+.sb { display: flex; align-items: center; gap: 6px; box-sizing: border-box; height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0; background: var(--up-surface); border-bottom: 1px solid var(--up-line); color: var(--up-ink); font: 500 13px/1.3 var(--up-font-body); min-width: 0; }
+.sb-gap { flex: 1; }
+.sb .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.sb-file .menu-btn { width: 34px; height: 34px; padding: 0; justify-content: center; border-color: transparent; background: none; }
+.sb-file .menu-btn:hover, .sb-file .menu-btn.on { background: var(--up-surface-2); }
+.sb-rule { flex: none; width: 1px; height: 20px; margin: 0 4px; background: var(--up-line); }
+.sb-start { position: relative; display: flex; align-items: center; gap: 2px; flex: none; }
+.sb-mark { display: grid; border-radius: 8px; }
+.sb-mark .mark { display: block; width: 26px; height: 26px; border-radius: 7px; }
+.sb-name, .sb-btn { display: inline-flex; align-items: center; gap: 7px; flex: none; height: 34px; padding: 0 9px; border: 1px solid transparent; border-radius: 9px; background: none; color: var(--up-ink); font: 500 13px/1 var(--up-font-body); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.sb-name:hover:not(:disabled), .sb-btn:hover:not(:disabled) { background: var(--up-surface-2); }
+.sb-name { font: 600 16px/1 var(--up-font-display); letter-spacing: -0.035em; }
+.sb-name b { font: 600 10.5px/1 var(--up-font-mono); letter-spacing: 0; padding: 4px 7px; border-radius: 999px; background: var(--up-ink); color: var(--up-paper); }
+.sb-name svg { color: var(--up-muted); }
+.sb-btn.icon { width: 34px; padding: 0; justify-content: center; }
+.sb-btn:disabled { opacity: 0.4; cursor: default; }
+.sb-btn.line { border-color: var(--up-line-strong); }
+.sb-btn.main, .sb-btn.main:hover:not(:disabled), .sb-btn.on, .sb-btn.on:hover:not(:disabled) { background: var(--up-ink); border-color: var(--up-ink); color: var(--up-paper); font-weight: 600; }
+.sb-btn.find { border-color: var(--up-line); color: var(--up-muted); padding: 0 7px 0 10px; }
+.sb-btn.find span { flex: 1; text-align: left; }
+.sb-mark:focus-visible, .sb-name:focus-visible, .sb-btn:focus-visible { outline: 2px solid var(--up-ink); outline-offset: 2px; }
+.sb-saved { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--up-muted); white-space: nowrap; }
+.sb-saved i { width: 7px; height: 7px; border-radius: 50%; background: var(--up-ink); }
+.sb-saved.off { color: var(--up-ink); font-weight: 600; }
+.sb-saved.off i { background: none; box-shadow: inset 0 0 0 1.5px var(--up-ink); }
+.sb-title { width: 20ch; min-width: 6ch; flex: 0 1 auto; height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--up-ink); font: 600 14px/1 var(--up-font-body); text-overflow: ellipsis; outline: none; }
+.sb-title:hover:not(:disabled), .sb-title:focus { border-color: var(--up-line-strong); }
+.sb-menu { position: absolute; z-index: 60; left: 28px; top: 42px; width: 270px; padding: 6px; background: var(--up-surface); border: 1px solid var(--up-line); border-radius: 14px; box-shadow: 0 16px 40px -16px rgba(0, 0, 0, 0.35); }
+.sb-menu a { display: grid; gap: 2px; padding: 9px 11px; border-radius: 9px; color: var(--up-ink); text-decoration: none; }
+.sb-menu a:hover, .sb-menu a:focus-visible { background: var(--up-nav-hover); outline: none; }
+.sb-menu a:focus-visible { box-shadow: inset 0 0 0 2px var(--up-ink); }
+.sb-menu a.on { background: var(--up-nav-on); box-shadow: var(--up-nav-on-ring); }
+.sb-menu b { font: 600 13.5px/1.3 var(--up-font-body); }
+.sb-menu small { font-size: 12px; color: var(--up-muted); }
+.sb-menu hr { border: 0; border-top: 1px solid var(--up-line); margin: 6px 4px; }
+@media (max-width: 1180px) { .sb-btn.fold span, .sb-btn.find span, .sb-btn.find kbd { display: none; } .sb-btn.fold, .sb-btn.find { width: 34px; padding: 0; justify-content: center; } }
+@media (max-width: 1000px) { .sb-saved, .sb-rule { display: none; } }
+@media (max-width: 640px) { .sb { padding-left: 8px; padding-right: 8px; gap: 2px; } .sb-btn.icon, .sb-btn.fold, .sb-btn.find { width: 40px; height: 40px; border-color: transparent; } }

@@ -7,11 +7,12 @@ import { Dither } from '../theme/Dither';
 
 export const href = (p: string) => `${BASE}${p}`;
 /** Pro (the planning tool), the signed-in dashboard, and a new Pro project: a blank plot sized in three numbers, the
- *  sample, or a plot found by its survey number; under a city's rules when one is given. (The city editor at /app/
- *  is kept off the website for now: nothing links to it.) */
+ *  sample, or a plot found by its survey number; under a city's rules when one is given. */
 export const PRO = href('pro/');
 export const DASH = href('dashboard/');
 export type SiteCity = 'pune' | 'mumbai';
+/** The live map, which everything starts from: the city last looked at (or the choice of them), a city, or a place in it. */
+export const liveMap = (city?: SiteCity, at?: [lat: number, lon: number]) => href(`map/${city ? `?region=${city}${at ? `&at=${at[0].toFixed(5)},${at[1].toFixed(5)},17` : ''}` : ''}`);
 export const proStart = (how: 'blank' | 'sample' | 'survey' = 'blank', city?: SiteCity) => href(`pro/?new=${how}${city ? `&city=${city}` : ''}`);
 
 /** Something loading or being worked out: the brand's dither, as Pro shows it, with a word. `block` covers its
@@ -101,8 +102,9 @@ type NavItem = [to: string, label: string, note: string];
 /** The header: menus (a label and its links) and plain links. A `#` link is a part of the landing page. */
 const NAV: ({ menu: string; items: NavItem[] } | { to: string; label: string })[] = [
   { menu: 'Product', items: [
-    ['#pro', 'How it works', 'Plot to approval in six steps'],
-    ['#features', 'Features', 'Live rules, any shape, numbers, drawings'],
+    ['map/', 'The live map', 'Pune and Mumbai in 2D and 3D'],
+    ['app/', 'Editor', 'Change the city’s roads and public space'],
+    ['#pro', 'Pro', 'Plot to approval in six steps'],
     ['templates/', 'Templates', 'Towers, homes, public buildings'],
     ['coverage/', 'Coverage', 'The rule books Pro checks'],
     ['sample-report/', 'Sample report', 'What Pro hands you at the end'],
@@ -147,14 +149,15 @@ export function Header({ current, lang }: { current?: string; lang?: string }) {
           ) : (
             <a key={n.to} class="nav-link" href={url(n.to)} aria-current={current === n.to ? 'page' : undefined} onClick={done}>{n.label}</a>
           ))}
-          <StartLink class="show-xs nav-link" onClick={done}>Start a project</StartLink>
+          <a class="show-xs nav-link" href={liveMap()} onClick={done}>Open the map</a>
+          <StartLink class="show-xs nav-link" onClick={done}>Design a plot</StartLink>
           {authReady && !!session.value && <a class="show-xs nav-link" href={DASH}>Dashboard</a>}
           {authReady && !session.value && <a class="show-xs nav-link" href={href('login/')}>Sign in</a>}
         </nav>
         <div class="head-actions">
           <ThemeToggle />
           <AccountLink />
-          <StartLink class="btn btn-ink hide-xs">Start a project</StartLink>
+          <a class="btn btn-ink hide-xs" href={liveMap()}>Open the map</a>
           <button class="icon-btn menu-btn" aria-label={open ? 'Close the menu' : 'Open the menu'} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <Icon.close /> : <Icon.menu />}</button>
         </div>
       </div>
@@ -164,7 +167,7 @@ export function Header({ current, lang }: { current?: string; lang?: string }) {
 
 /** The footer's columns: [heading, [path, label]…]. */
 const FOOT: [string, [string, string][]][] = [
-  ['Product', [['#pro', 'How it works'], ['templates/', 'Templates'], ['coverage/', 'Coverage'], ['sample-report/', 'Sample report'], ['pricing/', 'Pricing']]],
+  ['Product', [['map/', 'The live map'], ['app/', 'Editor'], ['#pro', 'Pro'], ['templates/', 'Templates'], ['coverage/', 'Coverage'], ['sample-report/', 'Sample report'], ['pricing/', 'Pricing']]],
   ['Resources', [['guides/', 'Guides'], ['data/', 'Open data'], ['coverage/udcpr-2020/', 'UDCPR 2020'], ['coverage/dcpr-2034/', 'DCPR 2034']]],
   ['Company', [['about/', 'About'], ['contact/', 'Contact'], ['terms/', 'Terms'], ['privacy/', 'Privacy']]],
   ['Account', [['login/', 'Sign in'], ['signup/', 'Create an account'], ['dashboard/', 'Dashboard']]],

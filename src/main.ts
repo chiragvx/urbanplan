@@ -2,21 +2,11 @@
 import { render, h } from 'preact';
 import { inject } from '@vercel/analytics';
 import { App } from './app/app';
-import { setUI } from './ui/ctx';
-import { MapCorners, Dock, Palette, ReadOnlyBanner, Attribution, CursorHint } from './ui/chrome';
-import { Toasts } from './ui/Toasts';
-import { LeftPanel } from './ui/panels';
-import { ToolPanel } from './ui/ToolPanel';
-import { Studio } from './ui/Studio';
-import { startTheme } from './ui/theme';
-import { Dialogs, Profile } from './ui/dialogs';
-import { BuildPalette } from './ui/BuildPalette';
 import { Home } from './ui/Home';
 import { cities, cityOf } from './app/cities';
-import { bindShortcuts } from './editor/commands';
 import { parse } from './doc/format';
-import { Tour, firstTime } from './ui/tour';
-import { LiveLongSection } from './ui/LongSection';
+import { firstTime } from './ui/tour';
+import { begin } from './suite/swap';
 import { isPhone } from './device';
 
 // Vercel Web Analytics (page views; a no-op off Vercel)
@@ -43,31 +33,22 @@ async function sourceOf(): Promise<{ tile?: string; region?: string }> {
 async function boot() {
   const progress = (f: number, msg: string) => { $('load-bar').style.width = `${Math.round(f * 100)}%`; $('load-msg').textContent = msg; };
   const app = new App();
+  let city: string | undefined;
   try {
     const src = await sourceOf();
     if (src.region) {
       const c = (await cities()).find((x) => x.id === src.region);
+      city = c?.name;
       if (c) $('load-sub').textContent = `Edit the city in 2D, see it in 3D — ${c.name}`;
     }
-    await app.boot(src, progress, { keys: bindShortcuts });
+    await app.boot(src, progress);
   } catch (e) {
     console.error(e);
     $('load-msg').textContent = `Could not start: ${(e as Error).message}`;
     return;
   }
-  setUI({ E: app.E, doc: app.doc, C: app.C, issues: app.issues, app });
-  // the info panels (layers, roads, issues, review) on the right; the tool options / inspector bottom left
-  render(h(LeftPanel, {}), $('right'));
-  render(h(ToolPanel, {}), $('left'));
-  render(h(Dock, {}), $('dock'));
-  render(h(Studio, {}), $('studio'));
-  render(h('div', {}, h(MapCorners, {}), h(ReadOnlyBanner, {}), h(Attribution, {}), h(BuildPalette, {}), h(LiveLongSection, {}), h(Toasts, {}), h(Profile, {}), h(CursorHint, {})), $('stage-ui'));
-  render(h('div', {}, h(Palette, {}), h(Dialogs, {}), h(Tour, {})), $('modals'));
-  startTheme();
-  // the map changes size with the window and docked panels: keep the renderer + overlay in step
-  new ResizeObserver(() => { app.engine.resize(); app.E.resize(); }).observe($('overlay'));
+  await begin(app, 'editor', city);
   $('loading').hidden = true;
-  app.engine.resize(); app.E.resize();
   // (not for someone sent here to do one thing: a road to edit, a plot to draw)
   if (!['road', 'tool', 'plot'].some((k) => Q.has(k))) firstTime('editor', 900);
   if (import.meta.env.DEV) Object.assign(window, { __app: app });

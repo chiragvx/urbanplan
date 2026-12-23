@@ -4,7 +4,7 @@
 import type { ComponentChildren } from 'preact';
 import { CITY_LABEL, PLACES, placeOf, roadName, type City, type Place } from './places/data';
 import type { Idea, PlaceData, RoadFact } from './places/facts';
-import { href, Icon, Page, proStart } from './ui';
+import { href, Icon, liveMap, Page, proStart } from './ui';
 import { SITE_NAME } from './brand';
 import { NotFoundBody } from './NotFound';
 import { DP_LINKS } from './dpreport/classes';
@@ -218,7 +218,8 @@ export function PlacePage({ place }: { place: Place }) {
             </figure>
             <aside class="place-side">
               <Facts d={d} />
-              <a class="btn btn-primary btn-lg btn-block" href={proStart('blank', d.city)}>Work out a plot here <Icon.arrow /></a>
+              <a class="btn btn-primary btn-lg btn-block" href={liveMap(d.city, [d.lat, d.lon])}>See it live in 3D <Icon.arrow /></a>
+              <a class="btn btn-lg btn-block" href={proStart('blank', d.city)}>Work out a plot here</a>
               <p class="cta-note">In {SITE_NAME} Pro: the FSI, margins and height for a plot on these roads.</p>
             </aside>
           </div>

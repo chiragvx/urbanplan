@@ -10,10 +10,8 @@ import { local } from '../app/storage';
 import { parse } from '../doc/format';
 import { isPhone } from '../device';
 import { viewing } from '../editor/state';
-import { setUI } from '../ui/ctx';
-import { startTheme } from '../ui/theme';
-import { Toasts } from '../ui/Toasts';
-import { Cities, CITY, Viewer } from './Viewer';
+import { begin } from '../suite/swap';
+import { Cities, CITY } from './Viewer';
 
 inject();
 
@@ -58,12 +56,9 @@ async function start() {
     return;
   }
   if (c) store.set(c.id);
-  setUI({ E: app.E, doc: app.doc, C: app.C, issues: app.issues, app });
   app.engine.resize(); app.E.resize();
   app.lookRound();
-  render(h('div', {}, h(Viewer, { city: c?.name }), h(Toasts, {})), $('stage-ui'));
-  startTheme();
-  new ResizeObserver(() => { app.engine.resize(); app.E.resize(); }).observe($('overlay'));
+  await begin(app, 'viewer', c?.name);
   $('loading').hidden = true;
   if (import.meta.env.DEV) Object.assign(window, { __app: app });
 }

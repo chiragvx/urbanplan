@@ -89,5 +89,10 @@ export function keepPlot(p: ProProject, ref: CloudRef) {
   const rest = read<Kept[]>(KEPT, []).filter((k) => k.map !== f.map || k.plot !== f.plot);
   try { localStorage.setItem(KEPT, JSON.stringify([{ map: f.map, plot: f.plot, p, ref, at: Date.now() }, ...rest].slice(0, MOST))); } catch { /* storage full */ }
 }
-/** The map, over this project's plot. */
-export const mapLink = (base: string, p: ProProject) => (p.fromMap?.region && p.at ? `${base}app/?region=${encodeURIComponent(p.fromMap.region)}&at=${p.at[0].toFixed(6)},${p.at[1].toFixed(6)},18&local=${encodeURIComponent(p.fromMap.map)}&plot=${encodeURIComponent(p.fromMap.plot)}` : null);
+/** The map over this project's plot, in the viewer or the editor. A plot that began in Pro has only its place. */
+export function mapLink(base: string, p: ProProject, side: 'map' | 'app' = 'map'): string | null {
+  if (!p.at) return null;
+  const f = p.fromMap, region = f?.region || (p.city.startsWith('mumbai') ? 'mumbai' : 'pune');
+  const q = `region=${encodeURIComponent(region)}&at=${p.at[0].toFixed(6)},${p.at[1].toFixed(6)},18`;
+  return `${base}${side}/?${q}${f ? `&local=${encodeURIComponent(f.map)}&plot=${encodeURIComponent(f.plot)}` : ''}`;
+}

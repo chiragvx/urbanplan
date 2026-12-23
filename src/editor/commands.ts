@@ -17,7 +17,7 @@ import { SURVEY_LABEL, type Id, type SectionObj } from '../doc/types';
 import type { Part } from '../net/model';
 import * as bulk from './bulk';
 import { everythingInView, selectSimilar, startRoute, wholeStreet, cancelRoute, routePick } from './smartsel';
-import { boxKinds, modeGoal } from './state';
+import { boxKinds, modeGoal, viewing } from './state';
 
 export interface Command {
   id: string;
@@ -439,7 +439,7 @@ export function keyName(e: KeyboardEvent): string {
 
 export function bindShortcuts(E: Editor) {
   window.addEventListener('keydown', (e) => {
-    if (isTyping(e) || paletteOpen.value || dialog.value) return;
+    if (viewing.value || isTyping(e) || paletteOpen.value || dialog.value) return;
     const name = keyName(e);
     // the 3D camera flies with W A S D Q E R F
     if (mode.value === '3d' && /^[WASDQERF]$/.test(name)) return;

@@ -30,6 +30,13 @@ export class RegionStream {
   private paged = new Set<Id>();
   ci = 0; cj = 0;
   private moving = false;
+  /** the view is on its way somewhere by itself: nothing is built until it's there (each step costs frames) */
+  hold: () => boolean = () => false;
+  /** someone is moving the view by hand: the steps after the first piece are spaced out */
+  handled: () => boolean = () => false;
+  /** pieces of the window that are built; the far view stands in for the rest. `built` counts the changes. */
+  readonly ready = new Set<string>();
+  built = 0;
   /** last move: what it took */
   stats = { ms: 0, added: 0, removed: 0, pieces: 0, steps: {} as Record<string, number> };
   onMoved: (tile: TileData) => void = () => {};
@@ -91,6 +98,7 @@ export class RegionStream {
     await Promise.all(list.map(([i, j]) => this.piece(i, j)));
     const objs = this.objsOf(list);
     for (const o of objs) this.paged.add(o.id);
+    for (const [i, j] of list) this.ready.add(this.key(i, j));
     this.prefetch();
     return { tile: windowTile(this.M, this.ci, this.cj, this.cache), objs };
   }
@@ -104,6 +112,11 @@ export class RegionStream {
       for (const b of p.buildings) { const id = 'b' + b.osm; if (!out.has(id)) out.set(id, buildingObj(b, id, b.osm)); }
     }
     return [...out.values()];
+  }
+
+  /** The view is going to (x, z): have its pieces downloaded by the time it's there. */
+  expect(x: number, z: number) {
+    for (const [i, j] of windowPieces(this.M, ...clampCentre(this.M, ...this.pieceOf(x, z)))) void this.download(i, j).catch(() => {});
   }
 
   /** Neighbours of the window, fetched in the background. */
@@ -125,22 +138,33 @@ export class RegionStream {
   }
 
   get busy() { return this.moving; }
+  /** a move that doesn't wait for the view (a map being opened, maybe before the first frame) */
+  private now = false;
+  /** The next frame, once the view isn't on its way somewhere. */
+  private async frame(spaced = false) {
+    const t = performance.now();
+    do await nextFrame(); while ((!this.now && this.hold()) || (spaced && this.handled() && performance.now() - t < 350));
+  }
 
   /**
    * Move the window so its centre piece is (ci, cj), spread over frames so the view stays live: the pieces that
-   * left go, the grids shift, then each arriving piece is paged in and settled on a frame of its own.
+   * left go, the grids shift, then each arriving piece is paged in and settled on frames of its own, the ones
+   * nearest (x, z) first.
    */
-  async moveTo(ci: number, cj: number): Promise<boolean> {
+  async moveTo(ci: number, cj: number, x = (ci + 0.5) * this.M.piece, z = (cj + 0.5) * this.M.piece, now = false): Promise<boolean> {
     if (this.moving) return false;
-    this.moving = true;
+    this.moving = true; this.now = now;
     try {
       const list = windowPieces(this.M, ci, cj);
-      await Promise.all(list.map(([i, j]) => this.piece(i, j)));
+      await Promise.all(list.map(([i, j]) => this.download(i, j)));
+      // (one piece parsed a frame)
+      for (const [i, j] of list) if (!this.cache.has(this.key(i, j))) { await this.piece(i, j); await this.frame(); }
       const t0 = performance.now();
       const steps: Record<string, number> = {};
       let tl = t0, busy = 0;
       const lap = (k: string) => { const t = performance.now(); steps[k] = (steps[k] ?? 0) + Math.round(t - tl); busy = Math.max(busy, t - tl); tl = t; };
-      const yieldFrame = async () => { await nextFrame(); tl = performance.now(); };
+      let spaced = false;
+      const yieldFrame = async () => { await this.frame(spaced); tl = performance.now(); };
       const oldRect = this.rect;
       const before = this.resident;
       this.ci = ci; this.cj = cj;
@@ -151,6 +175,8 @@ export class RegionStream {
       const remove = [...this.paged].filter((id) => !keep.has(id));
       for (const id of remove) this.paged.delete(id);
       this.doc.page([], remove);
+      for (const k of [...this.ready]) if (!this.resident.has(k)) this.ready.delete(k);
+      this.built++;
       lap('leave');
       await yieldFrame();
       // 2. the ground and the grids that follow it move (the overlap carries over)
@@ -165,7 +191,8 @@ export class RegionStream {
       lap('shift');
       await yieldFrame();
       // 3. each arriving piece: its objects in (roads compile), then the ground cut and its terrain, trees, buildings
-      const fresh = list.filter(([i, j]) => !before.has(this.key(i, j)));
+      const P = this.M.piece, far = ([i, j]: [number, number]) => Math.hypot((i + 0.5) * P - x, (j + 0.5) * P - z);
+      const fresh = list.filter(([i, j]) => !before.has(this.key(i, j))).sort((a, b) => far(a) - far(b));
       let added = 0;
       for (const [i, j] of fresh) {
         const add = this.objsOf([[i, j]]).filter((o) => !this.paged.has(o.id));
@@ -174,9 +201,15 @@ export class RegionStream {
         this.doc.page(add, []);
         lap('page');
         await yieldFrame();
-        W?.settle([i * this.M.piece, j * this.M.piece, (i + 1) * this.M.piece, (j + 1) * this.M.piece]);
-        lap('settle');
-        await yieldFrame();
+        // (a quarter at a time)
+        for (let q = 0; q < 4; q++) {
+          const x0 = i * P + (q % 2) * (P / 2), z0 = j * P + (q >> 1) * (P / 2);
+          W?.settle([x0, z0, x0 + P / 2, z0 + P / 2]);
+          lap('settle');
+          await yieldFrame();
+        }
+        this.ready.add(this.key(i, j)); this.built++;
+        spaced = true; // (what's being looked at is in)
       }
       W?.endMove();
       lap('end');

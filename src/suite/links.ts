@@ -1,15 +1,30 @@
 // Links between the products that keep the place: the same city, the same map and the same view (docs/plans/suite.md).
 import type { App } from '../app/app';
+import { mode } from '../editor/state';
 
 const BASE = import.meta.env.BASE_URL;
+/** What the editor should have ready: a road picked, or the plot tool in hand. */
+export type Then = { road: string } | { tool: 'plot' };
 
-/** The editor, where the viewer is, on the same map. `then`: a road to pick, or a plot to draw. */
-export function editorLink(app: App, then: { road: string } | { tool: 'plot' }): string {
-  const q = new URLSearchParams(), here = new URLSearchParams(location.search);
+function here(app: App, keep: string[]) {
+  const q = new URLSearchParams(), now = new URLSearchParams(location.search);
   if (app.region) q.set('region', app.region.id); else q.set('tile', app.tile.id);
-  // (the map its link named, so an edit goes on from what was on screen)
-  for (const k of ['map', 'local', 'project']) { const v = here.get(k); if (v) q.set(k, v); }
+  for (const k of keep) { const v = now.get(k); if (v) q.set(k, v); }
   q.set('at', app.at);
-  for (const [k, v] of Object.entries(then)) q.set(k, v);
+  return q;
+}
+
+/** The editor, where the view is, on the same map (the one the link named, so an edit goes on from what was on screen). */
+export function editorLink(app: App, then?: Then): string {
+  const q = here(app, ['map', 'local', 'project']);
+  for (const [k, v] of Object.entries(then ?? {})) q.set(k, v);
   return `${BASE}app/?${q}`;
+}
+
+/** The viewer, where the view is, on the map being edited when it has edits. */
+export function viewerLink(app: App): string {
+  const q = here(app, ['map']);
+  if (!q.has('map') && app.doc.editCount) q.set('local', app.doc.meta.id);
+  if (mode.value === '2d') q.set('view', '2d');
+  return `${BASE}map/?${q}`;
 }

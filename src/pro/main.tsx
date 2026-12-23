@@ -26,6 +26,7 @@ import { CITIES, DEFAULT_PROJECT, framed, framingOf, outline, plotUseOf, roadLin
 import { listPro, listSharedPro, openPro, savePro, toText, type CloudRef } from './cloud';
 import { addMember, anchorsOff, EMAIL, joinProject, members as listMembers, NotSetUp, projectLink, removeMember, sendInvite, type Member } from './team';
 import { readGround } from './plotOps';
+import { BarStart } from '../suite/Bar';
 import { keepPlot, keptPlot, mapLink, samePlot, takePlot, type Handoff } from '../suite/mapPlot';
 import { clearLocalNotes, cloudNotes, countsByThing, localNotes, mine as mineNote, threads, useNotes, type Note } from './comments';
 import { CommentLayer, CommentList } from './commentPins';
@@ -733,9 +734,8 @@ function App() {
   return (
     <div class={`pro${panel && pinned && !narrow ? ' docked' : ''}${locked ? ' ro' : ''}${!narrow && !phone ? ' norail' : ''}`} style={`--cover:${cov[0] + olW}px;--cover-s:${cov[0]}px;--cover-b:${cov[1] + repOn}px;--cover-r:${covR}px`}>
       <header class="top">
-        <a class="logo" href={`${BASE}dashboard/`} aria-label="Your dashboard"><Dither field="mark" cell={2} class="mark" />UrbanPlan</a>
-        <b class="chip">Pro</b>
-        {!phone && mapLink(BASE, p) && <Btn kind="quiet" icon="road" href={mapLink(BASE, p)!} title="Back to this plot on the city map">Map</Btn>}
+        <BarStart here="pro" ways={{ viewer: { href: mapLink(BASE, p) ?? `${BASE}map/` }, ...(phone ? {} : { editor: { href: mapLink(BASE, p, 'app') ?? `${BASE}app/` } }) }} />
+        {!phone && p.fromMap && mapLink(BASE, p) && <Btn kind="quiet" icon="road" href={mapLink(BASE, p)!} title="Back to this plot on the city map">Map</Btn>}
         <label class="pname"><input value={p.name} aria-label="Project name" readOnly={locked} onChange={(ev) => up({ name: (ev.target as HTMLInputElement).value.trim() || 'Untitled project' })} /><Icon n="edit" size={14} /></label>
         <ProjectMenu user={!!user} current={ref?.id ?? null} open={(id) => void openId(id)} fresh={phone ? undefined : () => fresh()} />
         {!phone && <OptionMenu p={p} acts={locked ? null : optionActs} />}
@@ -1064,7 +1064,7 @@ function ProjectMenu({ user, current, open, fresh }: { user: boolean; current: s
   return <Menu label="Projects" icon="folder" class="left pmenu" items={items} onOpen={load} />;
 }
 
-/** The account: search, the shortcuts, the dashboard, the simple editor, signing out. */
+/** The account: search, the shortcuts, the dashboard, signing out. */
 function Account({ email, phone, search, keys }: { email: string | null; phone: boolean; search: () => void; keys: () => void }) {
   return <Menu label="Account" icon="user" items={[
     ...(email ? [{ heading: email } as MenuItem] : []),
@@ -1072,7 +1072,6 @@ function Account({ email, phone, search, keys }: { email: string | null; phone: 
     ...(phone ? [] : [
       { label: 'Search', icon: 'cursor', sub: 'Ctrl K', onSelect: search },
       { label: 'Keyboard shortcuts', icon: 'key', sub: '?', onSelect: keys },
-      { label: 'The simple editor', icon: 'site', href: `${BASE}app/` },
     ]),
     ...(email ? [{ label: 'Sign out', icon: 'x', onSelect: () => void signOut().then(() => location.reload()) }] : []),
   ]} />;

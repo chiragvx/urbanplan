@@ -6,7 +6,7 @@ import type { ComponentChildren } from 'preact';
 import RAW from './maps/generated/maps.json';
 import type { CityMapData, MapRoad } from './maps/types';
 import { CITY_LABEL, PLACES, placeOf, type City, type Place } from './places/data';
-import { href, Icon, Page, proStart } from './ui';
+import { href, Icon, liveMap, Page, proStart } from './ui';
 import { SITE_NAME } from './brand';
 import './place.css';
 
@@ -133,7 +133,8 @@ export function MapPage({ city }: { city: City }) {
                 ['Development Plan', city === 'pune' ? 'Old PMC, 21 sheets' : 'Not in ' + SITE_NAME + ' yet'],
                 ['Base map', date(M.baked)],
               ]} />
-              <a class="btn btn-primary btn-lg btn-block" href={proStart('blank', city)}>Work out a plot in {label} <Icon.arrow /></a>
+              <a class="btn btn-primary btn-lg btn-block" href={liveMap(city)}>Open {label} live in 3D <Icon.arrow /></a>
+              <a class="btn btn-lg btn-block" href={proStart('blank', city)}>Work out a plot in {label}</a>
               <p class="cta-note">In {SITE_NAME} Pro: FSI, margins and height under {city === 'pune' ? 'UDCPR' : 'DCPR 2034'}. Free to start.</p>
             </aside>
           </div>

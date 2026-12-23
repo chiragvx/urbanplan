@@ -35,7 +35,8 @@ import { OsmCompare } from '../editor/osmcompare';
 import { Reference } from '../scene/reference';
 import { Editor, type AppApi } from '../editor/editor';
 import {
-  dialog, docVersion, dpRegionsOn, lineLayer, mode, readOnly, saveSettings, select, selection, settings, stale3d, status, surveyFilter, toast, tool, viewing, osmCompare } from '../editor/state';
+  dialog, docVersion, dpRegionsOn, lineLayer, mode, readOnly, saveSettings, select, selection, settings, stale3d, status, surveyFilter, toast, tool, viewing, osmCompare, accuracyView, buildOpen, paletteOpen, profileOpen, terrainView, xray,
+} from '../editor/state';
 
 /** A region in the survey list. */
 export interface SurveyItem { id: string; cls: string; reserved: boolean; area: number; code?: string; status: SurveyStatus; x: number; z: number }
@@ -71,7 +72,7 @@ export class App implements AppApi {
   readonly bootTimes: Record<string, number> = {};
 
   /** Boot on a region (`region`) or a single tile (`tile`). `film`: film mode (src/film) drives every frame itself. */
-  async boot(src: { tile?: string; region?: string }, progress: (f: number, msg: string) => void, opts: { film?: boolean; keys?: (E: Editor) => void } = {}) {
+  async boot(src: { tile?: string; region?: string }, progress: (f: number, msg: string) => void, opts: { film?: boolean } = {}) {
     const $ = (id: string) => document.getElementById(id) as HTMLCanvasElement;
     let tb = performance.now();
     const lap = (k: string) => { const t = performance.now(); this.bootTimes[k] = Math.round(t - tb); tb = t; };
@@ -148,6 +149,8 @@ export class App implements AppApi {
       this.E.view.bounds = this.region.bounds;
       this.E.view.minScale = 0.035;
       this.stream.attach(this.doc, this.C, this.hf, () => this.world, () => this.E?.terrain);
+      this.stream.hold = () => this.controls.flying || this.E.view.moving;
+      this.stream.handled = () => performance.now() - this.movedAt < 120;
       this.stream.onMoved = (tile) => {
         this.tile = tile;
         buildLanduseTexture(tile, 2048, this.world.landuse as THREE.CanvasTexture);
@@ -188,7 +191,6 @@ export class App implements AppApi {
       return out;
     };
     this.E.onAfterChange = (c) => this.afterChange(c);
-    opts.keys?.(this.E);
     this.bindDrop();
     // start in the plan view, framing Koregaon Park (or, in a region, where the window opened)
     this.engine.setPlan(true); this.world.setPlan(true); this.engine.plan = true;
@@ -199,7 +201,7 @@ export class App implements AppApi {
     progress(0.97, 'Opening your map…');
     await this.restore();
     this.resumeView();
-    if (!viewing.value) this.pickUp();
+    if (!viewing.value) { this.opened = true; this.pickUp(); }
     // signed in (now or later): the map goes to the account too
     let was = false;
     void startAuth();
@@ -223,6 +225,46 @@ export class App implements AppApi {
     if (road || draw) { q.delete('road'); q.delete('tool'); history.replaceState(null, '', u); }
   }
 
+  /**
+   * Edit, from the viewer: the map on screen can be changed. On the plain city that's the map last worked on here, as
+   * the editor's own page opens it.
+   */
+  async beginEditing() {
+    if (!this.opened) {
+      const last = await this.lastHere(this.region?.id ?? this.tile.id, this.region?.legacy);
+      if (last) await this.load(last.text, false);
+    }
+    this.opened = true;
+    viewing.value = false;
+    readOnly.value = this.locked;
+    this.E.setTool('select');
+    document.title = `${this.doc.meta.name} — UrbanPlan`;
+  }
+
+  /** Done, in the editor: tools down, the map saved, and nothing can be changed until Edit. */
+  async finishEditing() {
+    const E = this.E;
+    E.closeStudio();
+    E.setTool('select');
+    select([]);
+    dialog.value = null; paletteOpen.value = false; buildOpen.value = false; profileOpen.value = false;
+    // (views the viewer has no button for)
+    if (xray.value) E.setXray(false);
+    if (terrainView.value) { terrainView.value = false; E.applyExaggeration(); }
+    if (osmCompare.value) await this.toggleOsmCompare();
+    accuracyView.value = false;
+    this.showMarkers(false);
+    clearTimeout(this.saveTimer); clearTimeout(this.cloudTimer);
+    if (this.saveDue) { await this.persist(false); this.cloudDue = true; }
+    if (this.cloudDue && cloudOn() && (this.doc.meta.cloud || this.doc.editCount)) {
+      if (this.cloudBusy) await this.cloudBusy;
+      void this.cloudSave(); // (it takes its copy of the map now; the sending goes on)
+    }
+    viewing.value = true;
+    readOnly.value = true;
+    E.overlayDirty = true;
+  }
+
   /** The viewer opens on the city in 3D (or the plan, when the link says so). */
   lookRound() {
     const c = this.controls;
@@ -236,6 +278,7 @@ export class App implements AppApi {
 
   /** Over to a point, in either view; `dist`: how far the 3D camera stands from it (m). */
   flyTo(x: number, z: number, dist: number) {
+    this.stream?.expect(x, z);
     if (mode.value === '3d') { this.controls.flyTo(x, z, dist); return; }
     const V = this.E.view, s = V.h / (2 * dist * Math.tan((this.controls.lens * Math.PI) / 360));
     V.goTo(x, z, Math.min(V.maxScale, Math.max(V.minScale, s)), 700);
@@ -468,14 +511,16 @@ export class App implements AppApi {
 
   private async load(text: string, viewOnly: boolean, source?: string) {
     let f = parse(text);
+    this.locked = viewOnly;
+    this.opened = true;
     if (this.region) {
       const moved = this.toRegion(f, this.region);
       if (!moved) throw new Error(`This map is for “${f.meta.tile}”`);
       if (moved !== f) toast(`Map from the ${f.meta.tile} tile moved onto the whole-city map`, 'info');
       f = moved;
-      // bring its area in first, so its edits find their roads
-      const home = mapHome(f);
-      if (home && this.stream) { const c = this.stream.wants(home[0], home[1]); if (c) await this.stream.moveTo(c[0], c[1]); }
+      // made on another version of the base map: bring its area in first, so its edits find their roads
+      const home = f.meta.base === this.region.fingerprint ? null : mapHome(f);
+      if (home && this.stream) { const c = this.stream.wants(home[0], home[1]); if (c) await this.stream.moveTo(c[0], c[1], undefined, undefined, true); }
     } else if (f.meta.tile && f.meta.tile !== this.tile.id) throw new Error(`This map is for tile “${f.meta.tile}”`);
     // same base: every id is valid even if its piece isn't loaded yet (no re-attaching needed)
     if (this.region && f.meta.base === this.region.fingerprint) {
@@ -585,7 +630,12 @@ export class App implements AppApi {
     catch (e) { toast(`Couldn't open ${f.name}: ${(e as Error).message}`, 'error'); }
   }
 
-  private clearUrl() { const u = new URL(location.href); if (u.searchParams.has('map')) { u.searchParams.delete('map'); history.replaceState(null, '', u); } }
+  /** Another map is open now: the address stops naming the old one (the viewer's goes on naming the one it shows). */
+  private clearUrl() {
+    const u = new URL(location.href), q = u.searchParams, gone = (viewing.value ? ['map'] : ['map', 'local', 'project']).filter((k) => q.has(k));
+    for (const k of gone) q.delete(k);
+    if (gone.length) history.replaceState(null, '', u);
+  }
 
   private bindDrop() {
     window.addEventListener('dragover', (e) => { e.preventDefault(); });
@@ -610,7 +660,7 @@ export class App implements AppApi {
     if (ask && this.doc.editCount && !confirm('Start a new map? Your current map stays saved in this browser.')) return;
     void this.persist();
     this.doc.load(new Map(), newMeta(this.tile.id, this.doc.meta.base ?? '', settings.value.author));
-    readOnly.value = false; this.repoFile = null; this.issues.orphans = [];
+    readOnly.value = this.locked = false; this.repoFile = null; this.issues.orphans = [];
     cloudState.value = { s: cloudOn() ? 'saved' : 'off' };
     select([]); dialog.value = null; this.clearUrl();
     toast('New map — edit away', 'ok');
@@ -621,7 +671,7 @@ export class App implements AppApi {
     const m = this.doc.meta;
     const fresh = newMeta(this.tile.id, m.base ?? '', settings.value.author);
     this.doc.meta = { ...fresh, cloud: null, name: `${m.name} (my copy)`, description: m.description, forkedFrom: { name: m.name, author: m.author, id: m.id, url: new URLSearchParams(location.search).get('map') ?? undefined } };
-    readOnly.value = false; this.repoFile = null;
+    readOnly.value = this.locked = false; this.repoFile = null;
     this.clearUrl();
     this.doc.version++;
     void this.persist();
@@ -643,6 +693,7 @@ export class App implements AppApi {
 
   private scheduleSave() {
     clearTimeout(this.saveTimer);
+    this.saveDue = !readOnly.value;
     this.saveTimer = window.setTimeout(() => void this.persist(), 900);
   }
 
@@ -652,6 +703,7 @@ export class App implements AppApi {
   /** Autosave into this browser; then, signed in, into the account a few seconds behind. */
   private async persist(cloud = true) {
     if (readOnly.value) return;
+    this.saveDue = false;
     await local.put({ meta: { ...this.doc.meta }, text: serialize(this.doc), savedAt: new Date().toISOString(), edits: this.doc.editCount });
     if (cloud) this.scheduleCloud();
   }
@@ -667,6 +719,7 @@ export class App implements AppApi {
     // an untouched new map isn't worth a project
     if (!this.doc.meta.cloud && !this.doc.editCount) return;
     clearTimeout(this.cloudTimer);
+    this.cloudDue = !readOnly.value;
     this.cloudTimer = window.setTimeout(() => void this.cloudSave(), delay);
   }
 
@@ -675,6 +728,7 @@ export class App implements AppApi {
     if (readOnly.value || !cloudOn()) return false;
     if (this.cloudBusy) { this.cloudAgain = true; await this.cloudBusy; if (!opts.version) return true; }
     clearTimeout(this.cloudTimer);
+    this.cloudDue = false;
     let ok = false;
     this.cloudBusy = (async () => {
       cloudState.value = { s: 'saving' };
@@ -932,7 +986,17 @@ export class App implements AppApi {
 
   /** 2D view wider than this (m): the far view is the whole map and the window stays where it is */
   static OVERVIEW_WIDTH = 4500;
+  /** a map was opened, or editing began: Edit goes on with it */
+  private opened = false;
+  /** it's someone else's: a copy is made to change it */
+  private locked = false;
+  /** changed since it was last saved: here, and in the account */
+  private saveDue = false;
+  private cloudDue = false;
+
   private overviewKey = '';
+  /** when the view last moved */
+  private movedAt = 0;
 
   /** Region: keep the window under the point you look at, and the far view around it. */
   private followFocus() {
@@ -945,14 +1009,14 @@ export class App implements AppApi {
     if (O?.ready) {
       if (O.pending && O.build(x, z)) this.overviewKey = '';
       O.minHalf.value = plan ? 0.9 / E.view.scale : 0;
-      const key = `${plan}|${zoomedOut}|${S.ci},${S.cj}|${Math.round(x / 500)},${Math.round(z / 500)}|${Math.round(Math.log2(width) * 2)}`;
-      if (key !== this.overviewKey) { this.overviewKey = key; O.setPlan(plan); O.update(S.resident, zoomedOut, { x, z, width, plan }); W.needsRender = true; }
+      const key = `${plan}|${zoomedOut}|${S.built}|${Math.round(x / 500)},${Math.round(z / 500)}|${Math.round(Math.log2(width) * 2)}`;
+      if (key !== this.overviewKey) { this.overviewKey = key; O.setPlan(plan); O.update(S.ready, zoomedOut, { x, z, width, plan }); W.needsRender = true; }
     }
-    if (zoomedOut || S.busy) return;
+    if (zoomedOut || S.busy || S.hold()) return;
     const want = S.wants(x, z);
     if (!want) return;
     status.value = 'Loading this part of the city…';
-    void S.moveTo(want[0], want[1]).then((moved) => {
+    void S.moveTo(want[0], want[1], x, z).then((moved) => {
       if (!moved) return;
       status.value = `Loaded ${S.stats.pieces} piece${S.stats.pieces === 1 ? '' : 's'} of the city (${S.stats.ms} ms)`;
       this.overviewKey = '';
@@ -995,7 +1059,7 @@ export class App implements AppApi {
         if (this.engine.updateShadows(focus, Math.min(2600, Math.max(160, this.controls.currentDist * 1.1)), false, moved)) draw = true;
         // (while the view flattens into the plan the camera draws far back: detail goes by where it would be)
         this.engine.setHaze(this.controls.pulled);
-        if (moved) { W.frame(this.controls.eye, focus); E.overlayDirty = true; }
+        if (moved) { this.movedAt = now; W.frame(this.controls.eye, focus); E.overlayDirty = true; }
         // a few more frames after the camera stops, so LOD and shadows catch up
         if (moved || settle > 0) { draw = true; settle--; }
       }
@@ -1003,7 +1067,7 @@ export class App implements AppApi {
       if (this.stream) this.followFocus();
       if (mode.value === '2d') {
         const v = `${E.view.cx.toFixed(1)},${E.view.cz.toFixed(1)},${E.view.scale.toFixed(4)},${E.view.w},${E.view.h}`;
-        if (v !== this.lastView) { this.lastView = v; this.ref.update(E.view.rect, E.view.scale, true); W.needsRender = true; }
+        if (v !== this.lastView) { this.lastView = v; this.movedAt = now; this.ref.update(E.view.rect, E.view.scale, true); W.needsRender = true; }
         // keep the 3D view ready: refresh terrain / buildings around edits while idle
         if (W.stale && now - this.lastChange > 1500 && !E.drag) { W.sync(); stale3d.value = false; }
       } else if (this.lastView) { this.ref.update(E.view.rect, E.view.scale, false); this.lastView = ''; }
