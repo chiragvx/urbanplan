@@ -19,6 +19,8 @@ export interface RegionManifest {
   attribution: string;
   /** it has districts.json.gz: outlines and names for the far view */
   districts?: boolean;
+  /** it has metro.json.gz: stations, lines and connections */
+  metro?: boolean;
 }
 
 export interface RegionGlobal { roads: Obj[]; lines: Obj[] }

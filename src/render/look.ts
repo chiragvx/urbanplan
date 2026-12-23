@@ -30,6 +30,6 @@ export const waterColor = () => themed(WATER[0], WATER[1]);
 
 /** How much of a surface's light-theme colour is left in the dark theme. Road surfaces end up a step above the ground,
  *  footpaths just above it, buildings lightest: the order of the light theme, turned round. */
-export const DARK = { asphalt: 0.16, paving: 0.05, markings: 0.32, concrete: 0.12, building: 0.105, tree: 0.085 };
+export const DARK = { asphalt: 0.16, paving: 0.05, markings: 0.32, concrete: 0.12, building: 0.105, tree: 0.085, station: 0.2 };
 /** a surface's own colour in the light theme; a plain grey of `k` times its lightness in the dark one */
 export const dimmed = (c: any, k: number) => mix(c, mix(c, vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), 0.7).mul(k), planDark);

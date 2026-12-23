@@ -57,7 +57,7 @@ export class Districts {
     return (this.show.area > 0.5 && s?.areas.find((a) => on(a.rings))?.a) || s?.d || null;
   }
 
-  draw(ctx: CanvasRenderingContext2D, w: number, h: number, to: (x: number, z: number) => P2 | null, cam: THREE.Camera | null, height: (x: number, z: number) => number) {
+  draw(ctx: CanvasRenderingContext2D, w: number, h: number, to: (x: number, z: number) => P2 | null, cam: THREE.Camera | null, height: (x: number, z: number) => number, keep: Box[] = []) {
     this.drawn = []; this.names = [];
     const S = this.show;
     const M = cam ? new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements : null;
@@ -97,7 +97,7 @@ export class Districts {
       trace(rings); ctx.globalAlpha = line * (on ? 1 : 0.8); ctx.lineWidth = on ? 2.5 : areas.length ? 1.8 : 1; ctx.stroke();
     }
     // names: the largest places first, where there's room and none is in the way
-    const taken: Box[] = [];
+    const taken: Box[] = [...keep]; // (what's written there already)
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const write = (name: string, c: P2, size: number, weight: number, alpha: number, room: number, must = false): Box | null => {
       if (c[0] < -80 || c[0] > w + 80 || c[1] < 0 || c[1] > h) return null;

@@ -11,6 +11,7 @@ import { loadGlobal, loadManifest, type RegionManifest } from '../data/region';
 import { RegionStream } from './stream';
 import { Overview } from '../scene/overview';
 import { Districts, type Spot } from '../editor/districts';
+import { Metro } from '../editor/metro';
 import { frameMove, mapHome, moveMap, movePoint } from '../doc/frames';
 import { landuseRect } from '../render/materials';
 import { Heightfield } from '../geo/heightfield';
@@ -89,7 +90,7 @@ export class App implements AppApi {
       const base = `${import.meta.env.BASE_URL}regions/${src.region}/`;
       this.basePath = base;
       progress(0.04, 'Opening the city…');
-      const [R, G] = await Promise.all([loadManifest(base), loadGlobal(base)]);
+      const [R, G] = await Promise.all([loadManifest(base).then(async (R) => { if (R.metro) await this.metro.load(base).catch((e) => console.error('metro', e)); return R; }), loadGlobal(base)]);
       this.region = R;
       this.stream = new RegionStream(R, base);
       // where to open: the last map's edits, else Koregaon Park
@@ -132,6 +133,7 @@ export class App implements AppApi {
     { const h = this.tile.half; landuseRect.value.set((this.tile.ox ?? 0) - h, (this.tile.oz ?? 0) - h, 2 * h); }
     const M = createMaterials(landuse);
     this.world = new World(this.engine.scene, this.tile, this.hf, this.doc, this.C, M, landuse);
+    this.world.stations = this.metro.stations;
     this.world.build((f, m) => progress(f, m));
     this.world.setGraphics(settings.value.graphics);
     lap('world');
@@ -1001,13 +1003,17 @@ export class App implements AppApi {
 
   /** the city's districts, shown in the viewer when far out */
   readonly districts = new Districts();
+  /** the city's metro: lines, stations and what connects (fixed, not in the document) */
+  readonly metro = new Metro();
   /** ground from the top of the view to the bottom (m), about */
   get viewHeight() { return mode.value === '2d' ? this.E.view.h / this.E.view.scale : 2 * this.controls.currentDist * Math.tan((this.controls.lens * Math.PI) / 360); }
   drawDistricts() {
     const D = this.districts, E = this.E;
-    if (!D.look(viewing.value ? this.viewHeight : null)) return;
-    const O = this.overview, d3 = mode.value !== '2d';
-    D.draw(E.ctx, E.view.w, E.view.h, (x, z) => E.view.toScreen(x, z), d3 ? this.engine.camera : null, (x, z) => (O?.ready ? O.height(x, z) : 0));
+    const O = this.overview, cam = mode.value !== '2d' ? this.engine.camera : null, h = viewing.value ? this.viewHeight : null;
+    const flat = (x: number, z: number) => E.view.toScreen(x, z), up = (x: number, z: number) => (O?.ready ? O.height(x, z) : 0);
+    const keep = this.metro.plan(E.ctx, E.view.w, E.view.h, h, flat, cam, up);
+    if (D.look(h)) D.draw(E.ctx, E.view.w, E.view.h, flat, cam, up, keep);
+    this.metro.paint(E.ctx);
   }
   /** Into a district, an area or a locale: a large district as far as its areas, the others down to their streets. */
   enter(d: Spot) {

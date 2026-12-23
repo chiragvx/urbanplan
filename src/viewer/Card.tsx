@@ -9,7 +9,7 @@ import { Icon } from '../ui/components';
 import { ui } from '../ui/ctx';
 import { factsOf, type Place } from './place';
 
-export function Card(p: { at: Place; close: () => void }) {
+export function Card(p: { at: Place; close: () => void; go: (station: string) => void }) {
   void docVersion.value;
   const el = useRef<HTMLElement>(null);
   useEffect(() => { if (p.at.kind === 'ground') ui.E.dpr.load(); }, [p.at]);
@@ -23,7 +23,7 @@ export function Card(p: { at: Place; close: () => void }) {
         <div><p>{f.what}</p><h2>{f.title}</h2></div>
         <button class="pv-close" aria-label="Close" onClick={p.close}><Icon.close size={16} /></button>
       </header>
-      <dl>{f.facts.map((x) => <div key={x.label}><dt>{x.label}</dt><dd>{x.value}{x.note && <small>{x.note}</small>}</dd></div>)}</dl>
+      <dl>{f.facts.map((x) => <div key={x.label + x.value}><dt>{x.color && <i class="pv-line" style={{ background: x.color }} />}{x.label}</dt><dd>{x.to ? <button class="pv-stop" onClick={() => p.go(x.to!)}>{x.value}</button> : x.value}{x.note && <small>{x.note}</small>}</dd></div>)}</dl>
       {f.note && <p class="pv-note">{f.note}</p>}
       {next && <footer><a class="pv-act" href={editorLink(ui.app, next.then)} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); void toEditor(next.then); }}>{next.label}</a><small>{next.hint}</small></footer>}
       {!isPhone() && f.act === 'plot' && <footer><button class="pv-act" onClick={() => void ui.E.openPro(p.at.kind === 'plot' ? p.at.id : '')}>Design in UrbanPlan Pro</button></footer>}

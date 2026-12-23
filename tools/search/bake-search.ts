@@ -27,16 +27,24 @@ for (const { id } of JSON.parse(fs.readFileSync('public/regions/index.json', 'ut
   };
   for (const p of CONFIG[id] ?? []) addArea(`p:${p.slug}`, p.name, p.aka ?? [], p.lat, p.lon, p.r * 1.4);
   // (names.json: tools/search/names.mjs; places.json: the older Overpass fetch)
-  const stations: Row[] = [];
+  const stations: Row[] = [], metroIds = new Set<string>();
   for (const file of ['places.json', 'names.json'].map((n) => `data/raw/cities/${id}/${n}`)) if (fs.existsSync(file)) for (const e of JSON.parse(fs.readFileSync(file, 'utf8')).elements) {
     const t = e.tags ?? {}, at = e.center ?? e, name = t['name:en'] ?? t.name;
     if (!t.name || at.lat === undefined) continue;
     const alt = [...new Set([t.name, t['name:mr'], t.alt_name].filter((n) => n && n !== name))] as string[];
     if (t.place) addArea(`${e.type[0]}${e.id}`, name, alt, at.lat, at.lon, 700);
     else if (t.railway) {
+      if (t.station === 'subway') metroIds.add(`n${e.id}`);
       const [x, z] = xz(at.lat, at.lon), full = /station|terminus/i.test(name) ? name : `${name} Station`;
       if (inside(x, z) && !stations.some((s) => s[2] === full && Math.hypot(s[4] - x, s[5] - z) < 600)) stations.push([3, `n${e.id}`, full, alt, r0(x), r0(z), 300, '']);
     }
+  }
+  // the metro's own stations take the place of the map's (one per station, on its track, opening its card)
+  if (fs.existsSync(dir + 'metro.json.gz')) for (const m of gz(dir + 'metro.json.gz').stations as { id: string; name: string; x: number; z: number; lines: string[] }[]) {
+    if (!m.name) continue;
+    const bare = (n: string) => plain(n.replace(/ (metro )?station$/i, '')), alt = new Set<string>();
+    for (let i = stations.length - 1; i >= 0; i--) if (metroIds.has(stations[i][1]) && Math.hypot(stations[i][4] - m.x, stations[i][5] - m.z) < 260) { for (const n of [stations[i][2], ...stations[i][3]]) if (bare(n) !== bare(m.name)) alt.add(n); stations.splice(i, 1); }
+    stations.push([3, m.id, `${m.name} Metro Station`, [...alt], r0(m.x), r0(m.z), 200, '']);
   }
   if (id === 'pune') for (const a of JSON.parse(fs.readFileSync('src/site/dpreport/generated/areas.json', 'utf8')).areas) addArea(`d:${a.slug}`, a.name, [], a.lat, a.lon, 700);
 

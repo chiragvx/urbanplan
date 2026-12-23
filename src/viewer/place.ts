@@ -10,9 +10,11 @@ export type Place =
   | { kind: 'road'; id: Id; section?: Id; x: number; z: number; name?: string }
   | { kind: 'building'; id: Id; x: number; z: number; name?: string }
   | { kind: 'plot'; id: Id; x: number; z: number }
+  | { kind: 'station'; id: string; x: number; z: number }
   | { kind: 'ground'; x: number; z: number };
 
-export interface Fact { label: string; value: string; note?: string }
+/** `to`: a station to go to */
+export interface Fact { label: string; value: string; note?: string; to?: string; color?: string }
 export interface Facts { what: string; title: string; facts: Fact[]; note?: string; /** what can be done with it */ act: 'road' | 'draw' | 'plot' | null }
 
 const m = (v: number) => `${Math.round(v * 10) / 10} m`;
@@ -36,6 +38,22 @@ export function placeAt(cx: number, cy: number): Place | 'far' {
 
 export function factsOf(p: Place): Facts | null {
   const { doc, E, app } = ui, pune = (app.region?.id ?? app.tile.id) !== 'mumbai';
+  if (p.kind === 'station') {
+    const M = app.metro, s = M.get(p.id);
+    if (!s) return null;
+    const facts: Fact[] = [], lines = M.linesOf(s), name = (id: string) => M.get(id)?.name ?? '';
+    for (const l of lines) {
+      const i = l.stops.indexOf(s.id), last = l.stops.length - 1;
+      facts.push({ label: l.name, color: l.color, value: l.open ? `${name(l.stops[0])} to ${name(l.stops[last])}` : 'Being built', note: `Stop ${i + 1} of ${l.stops.length}` });
+      if (i > 0) facts.push({ label: i === 1 ? 'Last stop' : `Towards ${name(l.stops[0])}`, value: name(l.stops[i - 1]), note: `${l.km[i - 1].toFixed(1)} km`, to: l.stops[i - 1] });
+      if (i < last) facts.push({ label: i === last - 1 ? 'Last stop' : `Towards ${name(l.stops[last])}`, value: name(l.stops[i + 1]), note: `${l.km[i].toFixed(1)} km`, to: l.stops[i + 1] });
+    }
+    if (!lines.length) facts.push({ label: s.track || 'Line', color: s.tint, value: 'Being built' });
+    for (const id of s.metro ?? []) { const o = M.get(id); if (o) facts.push({ label: 'Change to', value: M.linesOf(o).map((l) => l.name).join(', '), note: `${o.name}, ${Math.round(Math.hypot(o.x - s.x, o.z - s.z) / 10) * 10} m away`, to: id }); }
+    if (s.rail?.length) facts.push({ label: 'Railway', value: s.rail.join(', ') });
+    facts.push({ label: 'Station', value: s.under ? 'Underground' : 'Above ground' });
+    return { what: 'Metro station', title: s.name || 'Station with no name', facts, act: null, note: 'Lines and stops are from OpenStreetMap, October 2026. The station’s shape is a typical one, not measured.' };
+  }
   if (p.kind === 'road') {
     const all = doc.sectionsOf(p.id), road = doc.get<'road'>(p.id);
     if (!all.length) return null;

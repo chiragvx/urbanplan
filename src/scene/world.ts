@@ -2,7 +2,7 @@
 // roads (terrain carving, buildings shrunk away from roads, trees, rail snapping) refresh lazily per region —
 // on idle or when the 3D view is opened.
 import * as THREE from 'three/webgpu';
-import { texture, vertexColor } from 'three/tsl';
+import { mix, texture, vertexColor } from 'three/tsl';
 import { GeomBuilder, appendInto, rgbHex, signedArea } from '../build/geom';
 import { buildBuildings, resolveConflicts } from '../build/buildings';
 import { buildRail } from '../build/rail';
@@ -27,10 +27,11 @@ import { hex, prismTris, type Box } from '../build/prism';
 import { LINE_COLOR } from '../doc/base';
 import { ChunkSet, type ChunkItem } from './chunks';
 import { releaseAfterUpload } from '../render/release';
+import { buildStations, type Station } from '../build/station';
 import { buildAssets3d, carves, stampChannel, type AssetItem } from '../build/assets3d';
 import { assetOf, lineShape } from '../assets';
 import type { Graphics } from '../render/engine';
-import { DARK, dimmed, groundColor, themed, waterColor } from '../render/look';
+import { DARK, dimmed, groundColor, planDark, themed, waterColor } from '../render/look';
 import earcut from 'earcut';
 import { TerrainHoles } from './holes';
 
@@ -102,6 +103,8 @@ export class World {
   private assetLayers = new Map<Id, THREE.Group>();
   private assetsDirty = false;
   private assetMat: THREE.MeshLambertNodeMaterial;
+  /** stations: a step lighter than the buildings in the dark theme, the line's colour kept */
+  private stationMat: THREE.MeshLambertNodeMaterial;
   /** last extent of lines that cut the terrain (so an edit refreshes where they were) */
   private lineExtent = new Map<Id, Region>();
   /** trees in 512 m chunks keyed by their world position */
@@ -145,6 +148,8 @@ export class World {
     this.planM.terrain.maskNode = this.holes.keep;
     this.assetMat = new THREE.MeshLambertNodeMaterial();
     this.assetMat.colorNode = vertexColor().rgb;
+    this.stationMat = new THREE.MeshLambertNodeMaterial();
+    this.stationMat.colorNode = mix(vertexColor().rgb, vertexColor().rgb.mul(DARK.station), planDark);
     scene.add(this.root);
     this.root.add(this.rail, this.metro, this.trees, this.utilities, this.ponds, this.assets, this.plots);
   }
@@ -369,6 +374,8 @@ export class World {
     return (this.railCut ??= railStamps([...this.railsFromDoc('rail'), ...this.railsFromDoc('metro')], (x, z) => this.hf.sample(x, z)));
   }
 
+  /** the city's metro stations (fixed: from its own file, not the document) */
+  stations: Station[] = [];
   private buildRail() {
     const M = this.M;
     for (const [group, layer] of [[this.rail, 'rail'], [this.metro, 'metro']] as const) {
@@ -383,6 +390,13 @@ export class World {
         m.userData.cast = cast;
         group.add(m);
       }
+      if (layer !== 'metro' || !this.stations.length) continue;
+      const w = this.gridRect(), gb = new GeomBuilder();
+      buildStations(gb, this.stations.filter((s) => s.x > w[0] && s.x < w[2] && s.z > w[1] && s.z < w[3]), r.decks, (x, z) => this.hf.sampleSurface(x, z));
+      if (!gb.vertexCount) continue;
+      const m = new THREE.Mesh(gb.build(), this.stationMat);
+      m.castShadow = this.graphics === 'high'; m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.cast = true;
+      group.add(m);
     }
   }
 
@@ -424,11 +438,16 @@ export class World {
     }
   }
 
+  /** under a station's platforms and stairs */
+  private atStation(x: number, z: number) {
+    return this.stations.some((s) => { const dx = x - s.x, dz = z - s.z; if (Math.abs(dx) > 130 || Math.abs(dz) > 130 || s.under) return false; const c = Math.cos(s.rot), n = Math.sin(s.rot); return Math.abs(dx * c + dz * n) < s.len / 2 + 4 && Math.abs(dz * c - dx * n) < 15; });
+  }
+
   private placeTreeInstances(c: TreeChunk) {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const col = new THREE.Color();
     c.list.forEach((t, i) => {
-      const blocked = this.raster.onRoad(t.x, t.z) || (!!this.cleared && inRing(t.x, t.z, this.cleared));
+      const blocked = this.raster.onRoad(t.x, t.z) || this.atStation(t.x, t.z) || (!!this.cleared && inRing(t.x, t.z, this.cleared));
       q.setFromAxisAngle(up, t.rot);
       s.set(blocked ? 0 : t.s, blocked ? 0 : t.h, blocked ? 0 : t.s);
       p.set(t.x, this.hf.sampleSurface(t.x, t.z) - 0.2, t.z);

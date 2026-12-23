@@ -36,9 +36,14 @@ export function Viewer(p: { city?: string }) {
   const m = ui.doc.meta, at = new URLSearchParams(location.search), name = at.has('map') ? m.name : p.city ?? 'City';
   const mine = !at.has('map') && (at.has('local') || at.has('project')) && ui.doc.editCount > 0;
 
+  // (its ring on the map goes with the card)
+  useEffect(() => { ui.app.metro.picked = place?.kind === 'station' ? place.id : null; ui.E.overlayDirty = true; }, [place]);
+  const toStation = (id: string) => { const s = ui.app.metro.get(id); if (!s) return; setFound(null); ui.app.forget(); ui.app.flyTo(s.x, s.z, 520); setPlace({ kind: 'station', id, x: s.x, z: s.z }); };
   const clear = () => { setFound(null); setPlace(null); ui.app.forget(); };
   const pick = (it: Item) => {
     setSearching(false); setPlace(null); setFound(it); setHint(false);
+    const st = it.kind === 'stop' ? ui.app.metro.get(it.id) : null;
+    if (st) { toStation(st.id); return; }
     void ui.app.visit(it).then((s) => { if (s) setPlace({ ...s, x: it.x, z: it.z, name: it.name }); });
   };
   // (the outline follows what's picked, also while the view stands still)
@@ -60,7 +65,13 @@ export function Viewer(p: { city?: string }) {
       if (d) { app.engine.canvas.style.cursor = 'pointer'; if (hover.value) { hover.value = null; E.overlayDirty = true; } }
       return !!d;
     };
-    const planHover = (e: PointerEvent) => { if (mode.value === '2d' && !touch && !e.buttons && !overDistrict(e.clientX, e.clientY)) app.engine.canvas.style.cursor = ''; };
+    const overStation = (x: number, y: number) => {
+      const r = app.engine.canvas.getBoundingClientRect(), s = app.metro.at(x - r.left, y - r.top);
+      if (s !== app.metro.hover) { app.metro.hover = s; E.overlayDirty = true; }
+      if (s) { app.engine.canvas.style.cursor = 'pointer'; if (hover.value) { hover.value = null; E.overlayDirty = true; } if (app.districts.hover) app.districts.hover = null; }
+      return !!s;
+    };
+    const planHover = (e: PointerEvent) => { if (mode.value === '2d' && !touch && !e.buttons && !overStation(e.clientX, e.clientY) && !overDistrict(e.clientX, e.clientY)) app.engine.canvas.style.cursor = ''; };
     app.engine.canvas.addEventListener('pointermove', planHover);
     const tap = (x: number, y: number) => {
       const t = performance.now();
@@ -74,23 +85,25 @@ export function Viewer(p: { city?: string }) {
       }
       last = { t, x, y };
       setHint(false);
+      const r = app.engine.canvas.getBoundingClientRect(), S = app.metro.at(x - r.left, y - r.top);
+      if (S) { setFound(null); app.forget(); if (app.viewHeight > 2600) app.flyTo(S.x, S.z, 520); setPlace({ kind: 'station', id: S.id, x: S.x, z: S.z }); return; }
       const D = districtAt(x, y);
       if (D) { setFound(null); app.forget(); setPlace(null); app.enter(D); return; }
       const at = placeAt(x, y);
       setFound(null); app.forget();
       if (at === 'far') { setPlace(null); toast('Zoom in to pick a road or a building', 'info'); return; }
       setPlace(at);
-      if (at.kind !== 'ground') select([{ kind: at.kind, id: at.id }]);
+      if (at.kind !== 'ground' && at.kind !== 'station') select([{ kind: at.kind, id: at.id }]);
     };
     c.onClick = (x, y) => { if (mode.value === '3d') tap(x, y); };
     c.onHover = (x, y) => {
       if (touch || c.flying) return;
-      if (overDistrict(x, y)) return;
-      const at = placeAt(x, y), h = at === 'far' || at.kind === 'ground' ? null : { kind: at.kind, id: at.id };
+      if (overStation(x, y) || overDistrict(x, y)) return;
+      const at = placeAt(x, y), h = at === 'far' || at.kind === 'ground' || at.kind === 'station' ? null : { kind: at.kind, id: at.id };
       app.engine.canvas.style.cursor = h ? 'pointer' : 'grab';
       if (h?.id !== hover.value?.id) { hover.value = h; E.overlayDirty = true; }
     };
-    const leave = () => { if (app.districts.hover) { app.districts.hover = null; E.overlayDirty = true; } if (hover.value) { hover.value = null; E.overlayDirty = true; } };
+    const leave = () => { app.metro.hover = null; if (app.districts.hover) { app.districts.hover = null; E.overlayDirty = true; } if (hover.value) { hover.value = null; E.overlayDirty = true; } };
     app.engine.canvas.addEventListener('pointerleave', leave);
     const letGo = planHands(app, tap);
     // (the link named a plot)
@@ -149,7 +162,7 @@ export function Viewer(p: { city?: string }) {
       </div>
       {found && <Pin it={found} close={clear} />}
       {place?.kind === 'ground' && <Dot x={place.x} z={place.z} />}
-      {place && <Card at={place} close={clear} />}
+      {place && <Card at={place} close={clear} go={toStation} />}
       {hint && !place && <p class="pv-hint" role="status">{touch ? 'Drag to move · pinch to zoom and turn · two fingers up or down to tilt · tap for details' : 'Drag to move · right-drag to turn · scroll to zoom · click anything for details'}</p>}
       <Credits />
     </>
@@ -173,7 +186,7 @@ const OVER = [
 /** What's laid over the plan, one at a time, and the theme. */
 function Layers() {
   void docVersion.value;
-  const [open, setOpen] = useState(false), [dp, setDp] = useState(false);
+  const [open, setOpen] = useState(false), [dp, setDp] = useState(false), [metro, setMetro] = useState(ui.app.metro.on);
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -202,6 +215,7 @@ function Layers() {
             <legend>On the 2D map</legend>
             {OVER.filter((o) => !o.dp || dp).map((o) => <label key={o.id}><input type="radio" name="over" checked={now === o.id} onChange={() => set(o.id)} />{o.label}</label>)}
           </fieldset>
+          {ui.app.metro.stations.length > 0 && <label><input type="checkbox" checked={metro} onChange={() => { ui.app.metro.on = !metro; setMetro(!metro); ui.E.overlayDirty = true; }} />Metro lines and stations</label>}
           <button onClick={toggleTheme}>{dark.value ? <Icon.sun size={16} /> : <Icon.moon size={16} />}{dark.value ? 'Light theme' : 'Dark theme'}</button>
         </div>
       )}
