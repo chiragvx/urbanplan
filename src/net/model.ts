@@ -107,6 +107,8 @@ export interface NetNode {
   R?: number;
   ringLanes?: number;
   signals?: boolean;
+  /** before it was moved to the middle of the city's road outlines: its id is made from this place */
+  was?: [number, number];
 }
 
 export type BridgeKind = 'none' | 'overpass' | 'valley';

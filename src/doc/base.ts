@@ -156,7 +156,8 @@ export function networkObjects(net: Network): Obj[] {
     let id = jid.get(n);
     if (id) return id;
     const node = net.nodes[n];
-    id = uniquify('j' + hash(`${r1(node.x)},${r1(node.z)}`), taken);
+    const [kx, kz] = node.was ?? [node.x, node.z]; // moved to the road's true centre: the id stays
+    id = uniquify('j' + hash(`${r1(kx)},${r1(kz)}`), taken);
     jid.set(n, id);
     const j: JunctionObj = { kind: 'junction', id, x: r2(node.x), z: r2(node.z), lift: r2(node.lift), signals: !!node.signals };
     if (node.R) { j.R = r2(node.R); j.ringLanes = node.ringLanes ?? 1; }
@@ -177,7 +178,8 @@ export function networkObjects(net: Network): Obj[] {
     const lp = l.p;
     path.push({ x: r2(lp[6]), z: r2(lp[7]), ix: r2(lp[4] - lp[6]), iz: r2(lp[5] - lp[7]), ox: 0, oz: 0, lift: r2(net.nodes[l.b].lift) });
     const wayIds = [...new Set(chain.flatMap((s) => s.wayIds))].sort((x, y) => x - y);
-    const ends = [`${r1(path[0].x)},${r1(path[0].z)}`, `${r1(path[path.length - 1].x)},${r1(path[path.length - 1].z)}`].sort().join('|');
+    const at0 = net.nodes[f.a].was, at1 = net.nodes[l.b].was;
+    const ends = [at0 ? `${r1(r2(at0[0]))},${r1(r2(at0[1]))}` : `${r1(path[0].x)},${r1(path[0].z)}`, at1 ? `${r1(r2(at1[0]))},${r1(r2(at1[1]))}` : `${r1(path[path.length - 1].x)},${r1(path[path.length - 1].z)}`].sort().join('|');
     const t = net.types[f.type];
     const sec: SectionObj = {
       kind: 'section', id: uniquify('s' + hash(wayIds.join(',') + '|' + ends), taken), a, b, path,

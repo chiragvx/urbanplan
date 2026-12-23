@@ -23,7 +23,7 @@ export function Terms() {
           <h2>Your maps</h2>
           <p>Maps you make are yours. They are saved in your browser unless you publish or export them. When you publish a map, anyone with the link can open it and edit their own copy. Edits to OpenStreetMap-derived data remain under the Open Database License (ODbL).</p>
           <h2>Data and attribution</h2>
-          <p>Roads and buildings © OpenStreetMap contributors, under the ODbL. Terrain from the Copernicus DEM GLO-30 © DLR/Airbus. Development Plan sheets © Pune Municipal Corporation. Keep these attributions on anything you share.</p>
+          <p>Roads and buildings © OpenStreetMap contributors, under the ODbL. Terrain from the Copernicus DEM GLO-30 © DLR/Airbus. Development Plan sheets © Pune Municipal Corporation; Mumbai Development Plan 2034 © Municipal Corporation of Greater Mumbai. Keep these attributions on anything you share.</p>
           <h2>Fair use of the service</h2>
           <p>Don't try to break, overload or scrape the service, and don't use it to publish anything unlawful or anything that targets a private person.</p>
           <h2>Accounts</h2>

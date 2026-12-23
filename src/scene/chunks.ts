@@ -21,7 +21,7 @@ export class ChunkSet<L extends string> {
     readonly materials: Record<L, THREE.Material>,
     readonly getItem: (key: string) => ChunkItem | undefined,
     readonly size = 400,
-    readonly opts: Partial<Record<L, { cast?: boolean; receive?: boolean; maxDist?: number; /** drawn only this close (m), the camera's height counted; never in the plan */ near?: number; renderOrder?: number }>> = {},
+    readonly opts: Partial<Record<L, { cast?: boolean; receive?: boolean; maxDist?: number; /** nothing of it shows past this far from the camera (m, in 3D) */ gone?: number; /** drawn only this close (m), the camera's height counted; never in the plan */ near?: number; renderOrder?: number }>> = {},
   ) {
     this.group.matrixAutoUpdate = false;
   }
@@ -123,6 +123,8 @@ export class ChunkSet<L extends string> {
     for (const c of this.meshes.values()) for (const [L, x] of c) {
       const near = this.opts[L]?.near;
       if (near) { x.mesh.visible = Math.hypot(Math.max(0, Math.hypot(x.cx - cx, x.cz - cz) - x.r), Math.max(0, height - 150)) < near; continue; }
+      const gone = this.opts[L]?.gone;
+      if (gone) { x.mesh.visible = Math.hypot(Math.max(0, Math.hypot(x.cx - cx, x.cz - cz) - x.r), Math.max(0, height - 250)) < gone; continue; }
       const max = this.opts[L]?.maxDist;
       x.mesh.visible = !max || Math.hypot(x.cx - cx, x.cz - cz) - x.r < max + slack;
     }

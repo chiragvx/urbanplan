@@ -17,6 +17,8 @@ export interface RegionManifest {
   pieces: [number, number, number][];
   counts: Record<string, number>;
   attribution: string;
+  /** it has districts.json.gz: outlines and names for the far view */
+  districts?: boolean;
 }
 
 export interface RegionGlobal { roads: Obj[]; lines: Obj[] }

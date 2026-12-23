@@ -52,6 +52,7 @@ export class Engine {
   /** the GPU device was lost (driver reset, out of memory): nothing renders until the page reloads */
   lost = false;
   onLost: (message: string) => void = () => {};
+  private shadowDist = 0;
   private shadowState = { x: 1e9, z: 1e9, r: 0, sx: 0, sy: 0, sz: 0 };
   sunDir = new THREE.Vector3(0.4, 0.8, 0.3).normalize();
   /** flat sky (simple look): haze at the horizon to blue overhead */
@@ -237,15 +238,20 @@ export class Engine {
    * Keep the shadow frustum around what the camera looks at; re-render shadows only when needed. In the simple look
    * the shadow map waits until the camera settles (`moving`). Returns true when the shadows changed.
    */
-  updateShadows(focus: THREE.Vector3, radius: number, force = false, moving = false): boolean {
+  updateShadows(focus: THREE.Vector3, radius: number, force = false, moving = false, dist = 0): boolean {
     if (this.plan || !this.sun.castShadow) return false;
+    // far out buildings sink away by size (materials.ts), and their shadows with them: softer as they go, and drawn
+    // again whenever the distance has changed enough for more of them to be gone
+    const u = Math.min(1, Math.max(0, (dist - 1800) / 1600));
+    this.sun.shadow.intensity = 1 - u * u * (3 - 2 * u);
     const s = this.shadowState;
     const moved = Math.hypot(focus.x - s.x, focus.z - s.z) > radius * 0.1;
     const zoomed = Math.abs(radius - s.r) > s.r * 0.15;
     const d = this.sunDir;
     const sunMoved = Math.abs(d.x - s.sx) + Math.abs(d.y - s.sy) + Math.abs(d.z - s.sz) > 0.003;
-    if (!(force || moved || zoomed || sunMoved)) return false;
-    if (moving && !force && this.graphics === 'simple' && s.r > 0) return false;
+    const by = dist > 700 && u < 1 ? Math.abs(dist - this.shadowDist) / dist : 0;
+    if (!(force || moved || zoomed || sunMoved || by > (moving ? 0.15 : 0.02))) return false;
+    if (moving && !force && by <= 0.15 && this.graphics === 'simple' && s.r > 0) return false;
     const R = radius * 1.2;
     const sun = this.sun;
     sun.target.position.copy(focus);
@@ -257,6 +263,7 @@ export class Engine {
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
     sun.shadow.needsUpdate = true;
+    this.shadowDist = dist;
     this.shadowState = { x: focus.x, z: focus.z, r: radius, sx: d.x, sy: d.y, sz: d.z };
     return true;
   }

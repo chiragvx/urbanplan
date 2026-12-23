@@ -3,7 +3,7 @@
 // on idle or when the 3D view is opened.
 import * as THREE from 'three/webgpu';
 import { texture, vertexColor } from 'three/tsl';
-import { GeomBuilder, appendInto, rgbHex } from '../build/geom';
+import { GeomBuilder, appendInto, rgbHex, signedArea } from '../build/geom';
 import { buildBuildings, resolveConflicts } from '../build/buildings';
 import { buildRail } from '../build/rail';
 import { autoRail, railStamps } from '../build/railauto';
@@ -12,7 +12,7 @@ import { shiftInto } from '../geo/heightfield';
 import { GREENS, placeTrees, treeGeometry, type TreeInstance } from '../build/vegetation';
 import { buildPlotModel } from '../build/plotmesh';
 import { plantGeometries, PLANT_GREENS } from '../build/plants';
-import { landuseRect, landuseUV, type Materials, detailEye, detailRange } from '../render/materials';
+import { landuseRect, landuseUV, type Materials, detailEye, detailRange, buildingLod, buildingReach, packReach, REACH_FROM, REACH_MAX } from '../render/materials';
 import type { Building, TileData } from '../data/tile';
 import type { Heightfield } from '../geo/heightfield';
 import { RoadRaster } from '../geo/roadraster';
@@ -109,7 +109,7 @@ export class World {
   raster: RoadRaster;
   targets: Float32Array;
   /** building footprints' extents; their meshes are generated when their chunk is (not kept in memory) */
-  private bItems = new Map<Id, ChunkItem>();
+  private bItems = new Map<Id, ChunkItem & { /** how far off it can be seen from (m) */ reach: number }>();
   /** buildings dropped because a road runs through them (not drawn, not pickable) */
   private bDropped = new Set<Id>();
   graphics: Graphics = 'simple';
@@ -299,7 +299,7 @@ export class World {
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < b.outer.length; i += 2) { x0 = Math.min(x0, b.outer[i]); x1 = Math.max(x1, b.outer[i]); z0 = Math.min(z0, b.outer[i + 1]); z1 = Math.max(z1, b.outer[i + 1]); }
     const self = this;
-    this.bItems.set(key, { get layers() { return self.buildingMesh(key) ?? {}; }, x0, z0, x1, z1 });
+    this.bItems.set(key, { get layers() { return self.buildingMesh(key) ?? {}; }, x0, z0, x1, z1, reach: buildingReach(Math.abs(signedArea(b.outer)), b.h) });
   }
 
   /** A building's mesh (shrunk away from roads, or dropped when a road runs through it). */
@@ -319,7 +319,11 @@ export class World {
     const gb = new GeomBuilder();
     appendInto(gb, m.roofs);
     for (const w of Object.values(m.walls)) appendInto(gb, w);
-    return { roofs: pack(gb), detail: pack(m.detail) };
+    const all = pack(gb), reach = this.bItems.get(id)?.reach ?? REACH_MAX;
+    let foot = Infinity;
+    if (all) for (let i = 1; i < all.pos.length; i += 3) foot = Math.min(foot, all.pos[i]);
+    if (all) for (let i = 0; i < all.uv.length / 2; i++) all.uv[i * 2] = packReach(reach, all.pos[i * 3 + 1] - foot);
+    return { roofs: all, detail: pack(m.detail) };
   }
 
   // ---------------- rail / metro ----------------
@@ -943,7 +947,7 @@ export class World {
     this.roads.opts.markings!.maxDist = D.markings;
     this.roads.opts.paving!.maxDist = D.paving;
     this.paths.opts.paving!.maxDist = D.paving * 0.8;
-    this.buildings.opts.roofs!.maxDist = D.buildings;
+    this.reach = (D.buildings ?? REACH_MAX) / REACH_MAX;
     this.buildings.opts.detail!.near = D.detail[1];
     detailRange.value.set(D.detail[0], D.detail[1]);
     // shadows: buildings always; trees, flyover concrete and rail structures in the high look only
@@ -955,12 +959,17 @@ export class World {
   }
 
   /** LOD / distance culling for the 3D view (when the camera moves). */
-  frame(cam: THREE.Vector3, focus: THREE.Vector3) {
-    if (this.plan) return;
+  frame(cam: THREE.Vector3, focus: THREE.Vector3, flat = 0, dist = 0) {
+    if (this.plan || !this.detail) return;
     const D = DIST[this.graphics];
     const camH = Math.max(0, cam.y - focus.y);
     this.roads.cull(cam.x, cam.z, camH * 0.5);
     this.paths.cull(cam.x, cam.z, camH * 0.5);
+    // (flattening into the plan, which shows every building, they come back up)
+    // and drawing right back they all go, towers too: from there the city is its districts (editor/districts.ts)
+    const u = Math.min(1, Math.max(0, (dist - 3000) / 3000)), reach = this.reach * Math.max(0.02, 1 - u * u * (3 - 2 * u));
+    buildingLod.value.set(reach, 1 - flat);
+    this.buildings.opts.roofs!.gone = flat ? undefined : REACH_MAX * reach;
     this.buildings.cull(cam.x, cam.z, camH, camH);
     detailEye.value.copy(cam);
     if (this.doc.get<'layer'>('terrain')?.visible !== false) for (const c of this.terrain) {
@@ -973,6 +982,9 @@ export class World {
       c.hi.visible = d < D.treesHi; c.lo.visible = d >= D.treesHi && d < D.treesLo + camH;
     }
   }
+
+  /** scale on how far buildings are seen from (the graphics setting) */
+  private reach = 1;
 
   /** buildings by 64 m square, for `rayBuilding`; made when first asked for after they change */
   private bGrid: Map<number, Id[]> | null = null;
@@ -1005,6 +1017,9 @@ export class World {
         seen.add(id);
         const it = this.bItems.get(id), b = this.doc.get<'building'>(id);
         if (!it || !b || this.bDropped.has(id)) continue;
+        // sunk away from up here (see buildingReach): not there to touch
+        const from = Math.hypot((it.x0 + it.x1) / 2 - detailEye.value.x, (it.z0 + it.z1) / 2 - detailEye.value.z, detailEye.value.y);
+        if (!this.plan && buildingLod.value.y > 0.5 && from > it.reach * buildingLod.value.x * (1 + REACH_FROM) / 2) continue;
         const g = this.hf.sampleSurface((it.x0 + it.x1) / 2, (it.z0 + it.z1) / 2), top = g + b.h, foot = g + (b.minH || -1);
         const hit = (at: number) => { if (at > 0 && at <= max && at < near) { near = at; who = id; } };
         const roof = (top - o.y) / d.y;

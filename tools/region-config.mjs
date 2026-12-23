@@ -23,6 +23,8 @@ export const REGIONS = {
     piece: 2048, cell: 8,
     // the Arabian Sea, the harbour and the creeks: open water from the DEM (Copernicus masks the sea to 0 m)
     coastal: true,
+    // DP 2034 from the city's map server (tools/dp34): today's road widths, and exact outlines for parks, schools, rail land …
+    plan: 'data/raw/dp34/bake.json',
     // where the editor opens: Bandra-Kurla Complex
     start: { lat: 19.064, lon: 72.866 },
   },

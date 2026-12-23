@@ -52,6 +52,8 @@ type Drag =
 
 /** File / app-level actions the editor's commands need (implemented by the app shell). */
 export interface AppApi {
+  /** the city's districts over the far view */
+  drawDistricts(): void;
   /** a region (whole city streamed in pieces): its extent */
   region: { id: string; bounds: [number, number, number, number] } | null;
   /** latitude, longitude of a point in map metres */
@@ -1180,7 +1182,7 @@ export class Editor {
 
   frame(now: number) {
     if (mode.value === '2d' && this.view.tick(now)) { this.world.needsRender = true; this.overlayDirty = true; zoomScale.value = this.view.scale; }
-    if (this.overlayDirty) { this.overlayDirty = false; drawOverlay(this); }
+    if (this.overlayDirty) { this.overlayDirty = false; drawOverlay(this); this.app?.drawDistricts(); }
   }
 
   /** Build an asset from the palette: streets go to the road tool, everything else to the asset tool. */

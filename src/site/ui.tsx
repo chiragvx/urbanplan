@@ -203,7 +203,7 @@ export function Footer({ lang }: { lang?: string }) {
           <a href={href('mumbai/')}>Mumbai</a>
         </nav>
         <div class="foot-legal">
-          <span>© OpenStreetMap contributors (ODbL) · Copernicus DEM GLO-30 © DLR/Airbus · DP sheets © Pune Municipal Corporation.</span>
+          <span>© OpenStreetMap contributors (ODbL) · Copernicus DEM GLO-30 © DLR/Airbus · DP sheets © Pune Municipal Corporation · Mumbai Development Plan 2034 © MCGM.</span>
           <span>A survey aid and concept tool. Not engineering advice, a DP remark or a zone certificate.</span>
         </div>
       </div>

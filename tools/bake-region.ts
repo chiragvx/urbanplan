@@ -8,6 +8,7 @@
 // The road network is imported once for the whole city (dual carriageways, junction clusters and chains need whole
 // roads), then cut into pieces; ids are city-wide, so a section reaching into two pieces is the same object in both.
 // Run: npm run bake:region [-- pune]
+import ClipperLib from 'clipper-lib';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -34,7 +35,8 @@ const R = REGIONS[process.argv[2] ?? 'pune'];
 const F = regionFrame(R);
 const P: number = R.piece, CELL: number = R.cell;
 const rawDir = path.join('data', 'raw', 'region', R.id);
-const outDir = path.join('public', 'regions', R.id);
+// BAKE_OUT: bake somewhere else, to compare with what's live (default: public/regions)
+const outDir = path.join(process.env.BAKE_OUT ?? path.join('public', 'regions'), R.id);
 fs.rmSync(path.join(outDir, 'p'), { recursive: true, force: true });
 for (const f of ['global.json', 'overview.bin', 'osm-roads.json']) fs.rmSync(path.join(outDir, f), { force: true });
 fs.mkdirSync(path.join(outDir, 'p'), { recursive: true });
@@ -241,6 +243,24 @@ for (const [ci, file] of cellFiles.entries()) {
   if (ci % 10 === 9 || ci === cellFiles.length - 1) log(`  cells ${ci + 1}/${cellFiles.length}: ${netWays.size.toLocaleString()} road / rail ways, ${nB.toLocaleString()} buildings, ${nA.toLocaleString()} land-cover pieces`);
 }
 
+// ---------------- the city's own plan (Mumbai: DP 2034 shapes, tools/dp34) ----------------
+interface Plan { widths: Record<string, { w: number; n: number; iqr: number; exact: boolean }>; areas: { kind: number; outer: V2[]; holes: V2[][] }[]; waters: { outer: V2[]; holes: V2[][] }[]; outlines: number[][]; bridges: V2[][] }
+const planFile = (R as { plan?: string }).plan;
+const plan: Plan | null = planFile && !process.env.BAKE_NO_PLAN && fs.existsSync(planFile) ? JSON.parse(fs.readFileSync(planFile, 'utf8')) : null;
+if (planFile && !plan) log(`no plan data (${planFile}): OSM only`);
+if (plan) {
+  let n = 0;
+  for (const a of plan.areas) for (const p of piecesOver(bboxOf(a.outer))) {
+    const outer = clipRing(a.outer, p.rect);
+    if (outer.length < 3) continue;
+    const area = Math.abs(ringArea(outer));
+    if (area < 30) continue;
+    p.areas.push({ outer, holes: a.holes.map((h) => clipRing(h, p.rect)).filter((h) => h.length >= 3), kind: a.kind, area });
+    n++;
+  }
+  log(`plan: ${n.toLocaleString()} land-cover pieces, ${Object.keys(plan.widths).length.toLocaleString()} road widths`);
+}
+
 // ---------------- terrain ----------------
 log('terrain: Copernicus GLO-30 mosaic → ground model');
 const H = new Float32Array(GN * GM);
@@ -379,9 +399,8 @@ function blur2(src: Float32Array, W: number, Hh: number, sigma: number) {
   return out;
 }
 // water: level field (DSM over water ≈ the surface) on a 32 m grid, river bed and banks shaped as in the tile bake
-log('terrain: rivers and lakes');
 const waterLevel = new Float32Array(GN * GM);
-{
+function levelWater() {
   const S = 4, cn = Math.ceil(GN / S), cm = Math.ceil(GM / S);
   const num = new Float32Array(cn * cm), den = new Float32Array(cn * cm);
   for (let j = 0; j < GM; j++) for (let i = 0; i < GN; i++) if (water[j * GN + i]) { const c = Math.floor(j / S) * cn + Math.floor(i / S); num[c] += H[j * GN + i]; den[c]++; }
@@ -396,6 +415,63 @@ const waterLevel = new Float32Array(GN * GM);
     const d = bl(D);
     waterLevel[j * GN + i] = d > 1e-4 ? bl(N) / d - 0.6 : wmin;
   }
+}
+// the plan's creeks, channels and lakes that the map doesn't have yet, clear of today's buildings and ground-level roads
+// (a channel under a road is a culvert, or the bridge the plan draws there)
+if (plan?.waters.length) {
+  const C = ClipperLib as any, S = 100, M = 40, T = C.PolyType, NZ = C.PolyFillType.pftNonZero, EO = C.PolyFillType.pftEvenOdd;
+  const path2 = (r: V2[]) => r.map(([x, z]) => ({ X: Math.round(x * S), Y: Math.round(z * S) }));
+  const grow = (ps: unknown[], d: number) => { const o = new C.ClipperOffset(2, 25), out = new C.Paths(); o.AddPaths(ps, C.JoinType.jtMiter, C.EndType.etClosedPolygon); o.Execute(out, d * S); return out; };
+  const boxes = plan.waters.map((w) => bboxOf(w.outer));
+  const lines = [...netWays.values()].filter((w) => w.tags.highway && !(w.tags.bridge && w.tags.bridge !== 'no') && !(w.tags.tunnel && w.tags.tunnel !== 'no') && !(parseInt(w.tags.layer ?? '0', 10) > 0) && !['footway', 'path', 'steps', 'cycleway'].includes(w.tags.highway))
+    .map((w) => { const pts = w.nds.map((id) => netNodes.get(id)).filter(Boolean).map((n) => proj(n!)); return { pts, box: bboxOf(pts), r: Math.max((plan.widths[w.id]?.w ?? 0) / 2 + 7, ['motorway', 'trunk', 'primary', 'secondary'].includes(w.tags.highway) ? 16 : w.tags.highway === 'service' ? 6 : 10) }; }).filter((l) => l.pts.length > 1);
+  const had = new Map([...pieces.values()].map((p) => [p, p.waters.slice()] as const)); // (as mapped, before any is added)
+  const found: { p: Piece; poly: Poly; cells: number[]; a: number }[] = [];
+  for (const p of pieces.values()) {
+    const wide: Rect = [p.rect[0] - M, p.rect[1] - M, p.rect[2] + M, p.rect[3] + M];
+    const mine = plan.waters.filter((_, i) => overlaps(boxes[i], wide));
+    if (!mine.length) continue;
+    const reach = mine.map((w) => bboxOf(w.outer)), near = (b: Rect) => overlaps(b, wide) && reach.some((r) => overlaps(b, [r[0] - 20, r[1] - 20, r[2] + 20, r[3] + 20]));
+    const by = piecesOver(wide), blds = by.flatMap((q) => q.buildings.filter((b) => near(bboxOf(b.outer))).map((b) => path2(ringArea(b.outer) < 0 ? [...b.outer].reverse() : b.outer)));
+    const rd = new C.Paths(), off = (l: (typeof lines)[number]) => { const o = new C.ClipperOffset(2, 50); o.AddPath(path2(l.pts), C.JoinType.jtRound, C.EndType.etOpenRound); const out = new C.Paths(); o.Execute(out, l.r * S); rd.push(...out); };
+    for (const l of lines) if (near(l.box)) off(l);
+    const cut = (subj: unknown[], sf: number, clip: unknown[], cf: number, op: number) => { const c = new C.Clipper(), out = new C.Paths(); c.AddPaths(subj, T.ptSubject, true); if (clip.length) c.AddPaths(clip, T.ptClip, true); c.Execute(op, out, sf, cf); return out; };
+    const D = C.ClipType.ctDifference;
+    let w = cut(mine.flatMap((m) => [clipRing(m.outer, wide), ...m.holes.map((h) => clipRing(h, wide))]).filter((r) => r.length > 2).map(path2), EO, [], EO, C.ClipType.ctUnion);
+    for (const o of by.flatMap((q) => had.get(q)!)) if (reach.some((r) => overlaps(r, bboxOf(o.outer)))) w = cut(w, NZ, [o.outer, ...o.holes].map(path2), EO, D);
+    w = cut(w, NZ, grow(blds, 1.5), NZ, D);
+    w = cut(w, NZ, rd, NZ, D);
+    w = grow(grow(w, -1.5), 1.5); // no slivers along shores drawn a little differently
+    const tree = new C.PolyTree(), c = new C.Clipper(), R2 = p.rect;
+    c.AddPaths(w, T.ptSubject, true); c.AddPath(path2([[R2[0], R2[1]], [R2[2], R2[1]], [R2[2], R2[3]], [R2[0], R2[3]]]), T.ptClip, true);
+    c.Execute(C.ClipType.ctIntersection, tree, NZ, NZ);
+    for (const ex of C.JS.PolyTreeToExPolygons(tree) as { outer: { X: number; Y: number }[]; holes: { X: number; Y: number }[][] }[]) {
+      const back = (r: { X: number; Y: number }[]): V2[] => r.map((q) => [q.X / S, q.Y / S]), outer = back(ex.outer), holes = ex.holes.map(back);
+      const a = Math.abs(ringArea(outer));
+      if (a < 150) continue;
+      const cells: number[] = [];
+      // the ground is lowered under it on the 8 m grid; a narrow channel would slip between the grid's points
+      for (const g of grow([ex.outer, ...ex.holes], 3) as { X: number; Y: number }[][]) if (C.Clipper.Orientation(g)) fillGrid([back(g)], (k) => { if (!water[k]) cells.push(k); });
+      found.push({ p, poly: { outer, holes }, cells, a });
+    }
+  }
+  // water is level over a few hundred metres here: a stream running down a slope would sink or lift the ground, roads and
+  // buildings around it, so only water whose ground already lies near that level goes in
+  let ok = found;
+  for (let round = 0; round < 3; round++) {
+    const before = water.slice();
+    for (const f of ok) for (const k of f.cells) water[k] = 1;
+    levelWater();
+    water.set(before);
+    ok = ok.filter((f) => f.cells.every((k) => Math.abs(H[k] - 0.6 - waterLevel[k]) < 1.5));
+  }
+  for (const f of ok) { f.p.waters.push(f.poly); for (const k of f.cells) water[k] = 1; }
+  const n = ok.length, ha = ok.reduce((t, f) => t + f.a / 1e4, 0);
+  log(`plan: ${n} pieces of water the map didn't have, ${ha.toFixed(0)} ha (${found.length - n} left out: on a slope)`);
+}
+log('terrain: rivers and lakes');
+levelWater();
+{
   // distance (cells) to water / to land, two-pass chamfer
   const chamfer = (seed: (k: number) => boolean, diag: boolean) => {
     const d = new Float32Array(GN * GM).fill(1e9);
@@ -457,7 +533,9 @@ const net = importNetwork({
     if (i < 0 || j < 0 || i >= GN || j >= GM || !water[j * GN + i]) return null;
     return waterLevel[j * GN + i] - BASE;
   },
-  dpWidths: R.dp && fs.existsSync(dpFile) ? JSON.parse(fs.readFileSync(dpFile, 'utf8')) : undefined,
+  dpWidths: plan?.widths ?? (R.dp && fs.existsSync(dpFile) ? JSON.parse(fs.readFileSync(dpFile, 'utf8')) : undefined),
+  outlines: process.env.BAKE_NO_CENTRE ? undefined : plan?.outlines,
+  decks: plan?.bridges,
   log: (m) => log('  ' + m),
 });
 log(`network: ${net.nodes.length.toLocaleString()} nodes, ${net.segments.length.toLocaleString()} pieces, ${Object.keys(net.types).length} road types`);
@@ -661,6 +739,9 @@ for (const [tid, at] of Object.entries(R.legacy ?? {}) as [string, { lat: number
 
 // ---------------- manifest + global objects ----------------
 fs.writeFileSync(path.join(outDir, 'global.json.gz'), zlib.gzipSync(JSON.stringify({ roads, lines: globalLines }), { level: 9 }));
+const districtsFile = planFile && path.join(path.dirname(planFile), 'districts.json');
+const districts = !!plan && !!districtsFile && fs.existsSync(districtsFile);
+if (districts) fs.writeFileSync(path.join(outDir, 'districts.json.gz'), zlib.gzipSync(fs.readFileSync(districtsFile!), { level: 9 }));
 fs.writeFileSync(path.join(outDir, 'region.json'), JSON.stringify({
   version: 1, id: R.id, name: R.name, city: R.city,
   frame: { lat0: R.lat0, lon0: R.lon0, kx: F.kx, kz: F.kz },
@@ -669,11 +750,12 @@ fs.writeFileSync(path.join(outDir, 'region.json'), JSON.stringify({
   pieces: pieceList,
   counts: { sections: objs.filter((o) => o.kind === 'section').length, junctions: objs.filter((o) => o.kind === 'junction').length, roads: roads.length, buildings: nB },
   attribution: '© OpenStreetMap contributors (ODbL) · Copernicus DEM GLO-30 © DLR/Airbus, provided under COPERNICUS by the EU and ESA',
+  ...(districts ? { districts: true } : {}),
   baked: new Date().toISOString(),
 }));
 // the start menu's list of cities
 {
-  const f = path.join('public', 'regions', 'index.json');
+  const f = path.join(process.env.BAKE_OUT ?? path.join('public', 'regions'), 'index.json');
   const ix: { regions: Record<string, unknown>[] } = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { regions: [] };
   const counts = { sections: objs.filter((o) => o.kind === 'section').length, roads: roads.length, buildings: nB };
   const entry = { id: R.id, name: R.name, city: R.city, state: R.state ?? '', about: R.about ?? '', legacy: Object.keys(R.legacy ?? {}), counts, km2: Math.round(((F.x1 - F.x0) * (F.z1 - F.z0)) / 1e6), baked: new Date().toISOString() };

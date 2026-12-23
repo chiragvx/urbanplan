@@ -27,29 +27,53 @@ export interface ImportInput {
   viaducts?: V2[][];
   terrain: (x: number, z: number) => number;
   /** measured road-reserve widths from the Development Plan, keyed by OSM way id */
-  dpWidths?: Record<string, { w: number; n: number; iqr: number }>;
+  /** (`exact`: today's width, measured on the city's own road outlines: used as it is, not snapped to a planned width,
+   *  and only for the cross-sections, so road shapes and ids don't move) */
+  dpWidths?: Record<string, { w: number; n: number; iqr: number; exact?: boolean }>;
   /** is there a building footprint at (x, z)? (caps roads to today's free space) */
   buildingAt?: (x: number, z: number) => boolean;
   /** the water surface height at (x, z), or null on land (bridges over water climb to a clearance above it) */
   waterAt?: (x: number, z: number) => number | null;
+  /** the city's own road outlines (closed rings, land on a constant side): roads are moved to the middle of them */
+  outlines?: number[][];
+  /** the city's own bridge outlines: roads through one that OSM draws on the ground become bridges, and decks take its width */
+  decks?: V2[][];
   log?: (msg: string) => void;
 }
 
 const DP_STANDARD = [6, 7.5, 9, 12, 15, 18, 24, 30, 36, 45, 60];
 
 /** Reserve width (m) for a set of OSM ways from DP measurements, snapped to standard DP widths. */
-function dpReserve(wayIds: number[], dp: ImportInput['dpWidths']): number | null {
+function dpReserve(wayIds: number[], dp: ImportInput['dpWidths'], sections = true): number | null {
   if (!dp) return null;
-  let sw = 0, sn = 0;
+  let sw = 0, sn = 0, exact = false;
   for (const id of wayIds) {
     const m = dp[String(id)];
     if (!m || m.n < 4 || m.iqr > Math.max(4, 0.35 * m.w)) continue;
+    if (m.exact) { if (!sections) continue; exact = true; }
     sw += m.w * m.n; sn += m.n;
   }
   if (!sn) return null;
   const w = sw / sn;
+  if (exact) return Math.round(w * 2) / 2;
   const std = DP_STANDARD.reduce((a, b) => (Math.abs(b - w) < Math.abs(a - w) ? b : a));
   return Math.abs(std - w) <= 1.5 ? std : Math.round(w * 2) / 2;
+}
+
+/** Twice the free space on the tighter side of a road (metres, percentile `q`): a road is drawn evenly about its centre
+ *  line, so past this it would run over the buildings on that side. Infinity when unknown. */
+function evenRoom(pts: V2[], cap: number, at?: (x: number, z: number) => boolean, q = 0.08): number {
+  if (!at) return Infinity;
+  const p = resample(pts, 3), ws: number[] = [];
+  for (let i = 1; i < p.length - 1; i++) {
+    const d = norm(sub(p[i + 1], p[i - 1])), n: V2 = [d[1], -d[0]];
+    let o = 0.5;
+    while (o < cap / 2 + 1 && !at(p[i][0] + n[0] * o, p[i][1] + n[1] * o) && !at(p[i][0] - n[0] * o, p[i][1] - n[1] * o)) o += 0.5;
+    ws.push(2 * o);
+  }
+  if (ws.length < 2) return Infinity;
+  ws.sort((a, b) => a - b);
+  return ws[Math.floor(ws.length * q)];
 }
 
 const DRIVE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street', 'service', 'road', 'busway', 'track']);
@@ -245,7 +269,7 @@ interface E {
   wayIds: number[];
   dualGap: number; // centre-to-centre distance of merged carriageways (0 = not merged)
 }
-interface N { id: number; x: number; z: number; signals: boolean; R?: number; ringLanes?: number }
+interface N { id: number; x: number; z: number; signals: boolean; R?: number; ringLanes?: number; /** where it was before `centreRoads` moved it (its id is made from this) */ was?: V2 }
 
 class Graph {
   nodes = new Map<number, N>();
@@ -295,6 +319,178 @@ class Graph {
     this.addEdge({ ...(base as Omit<E, 'id'>), a: n.id, pts: second });
     return n;
   }
+}
+
+/** Line pieces in a grid, for "what does a ray from here hit first". */
+class RayGrid {
+  private cells = new Map<number, number[]>();
+  private s: number[] = []; private ids: number[] = [];
+  constructor(private size = 16) {}
+  add(id: number, a: V2, b: V2) {
+    const k = this.ids.length, c = this.size;
+    this.ids.push(id); this.s.push(a[0], a[1], b[0], b[1]);
+    for (let j = Math.floor(Math.min(a[1], b[1]) / c); j <= Math.floor(Math.max(a[1], b[1]) / c); j++)
+      for (let i = Math.floor(Math.min(a[0], b[0]) / c); i <= Math.floor(Math.max(a[0], b[0]) / c); i++) {
+        const key = (j + 50000) * 100003 + i + 50000, l = this.cells.get(key);
+        if (l) l.push(k); else this.cells.set(key, [k]);
+      }
+  }
+  /** Distance along unit `n` from `q` to the nearest piece that `ok` accepts (its id and unit direction), or Infinity. */
+  hit(q: V2, n: V2, far: number, ok?: (id: number, dx: number, dz: number) => boolean): number {
+    const c = this.size, ex = q[0] + n[0] * far, ez = q[1] + n[1] * far, S = this.s;
+    let best = Infinity;
+    for (let j = Math.floor(Math.min(q[1], ez) / c); j <= Math.floor(Math.max(q[1], ez) / c); j++)
+      for (let i = Math.floor(Math.min(q[0], ex) / c); i <= Math.floor(Math.max(q[0], ex) / c); i++)
+        for (const k of this.cells.get((j + 50000) * 100003 + i + 50000) ?? []) {
+          const ax = S[k * 4] - q[0], az = S[k * 4 + 1] - q[1], dx = S[k * 4 + 2] - S[k * 4], dz = S[k * 4 + 3] - S[k * 4 + 1];
+          const den = n[0] * dz - n[1] * dx;
+          if (Math.abs(den) < 1e-9) continue;
+          const t = (ax * dz - az * dx) / den, u = (ax * n[1] - az * n[0]) / den;
+          if (t < 0 || t >= best || t > far || u < 0 || u > 1) continue;
+          if (ok) { const l = Math.hypot(dx, dz) || 1; if (!ok(this.ids[k], dx / l, dz / l)) continue; }
+          best = t;
+        }
+    return best;
+  }
+}
+
+const inRing2 = (r: V2[], q: V2) => {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > q[1]) !== (r[j][1] > q[1]) && q[0] < ((r[j][0] - r[i][0]) * (q[1] - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+  return c;
+};
+const boxOf = (r: V2[]) => r.reduce((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [Infinity, Infinity, -Infinity, -Infinity]);
+
+/** Cut the roads that run right through a bridge outline with no bridge on the map, and make the part inside a bridge. */
+function bridgesFromPlan(G: Graph, decks: V2[][]): number {
+  const grid = new SegGrid(40);
+  for (const e of G.edges.values()) grid.add(e.id, e.pts);
+  let made = 0;
+  for (const r of decks) {
+    const [x0, z0, x1, z1] = boxOf(r), c: V2 = [(x0 + x1) / 2, (z0 + z1) / 2];
+    const near = [...grid.query(c, Math.max(x1 - x0, z1 - z0) / 2 + 5)].map((id) => G.edges.get(id)).filter((e): e is E => !!e);
+    const inside = near.map((e) => ({ e, p: resample(e.pts, 1) })).map(({ e, p }) => ({ e, p, on: p.map((q) => inRing2(r, q)) })).filter((v) => v.on.some(Boolean));
+    if (inside.some(({ e, on }) => (e.bridge || e.tunnel || e.layer !== 0) && on.filter(Boolean).length > 4)) continue; // known already
+    for (const { e, p, on } of inside) {
+      const i0 = on.indexOf(true), i1 = on.lastIndexOf(true);
+      // right through it: in at one end and out at the other, with road left either side to ramp down on
+      if (['service', 'track'].includes(e.cls) || e.roundabout || i1 - i0 < 6 || i0 < 6 || i1 > p.length - 7 || on.slice(i0, i1 + 1).some((v) => !v)) continue;
+      const a = G.nodes.get(e.a)!, b = G.nodes.get(e.b)!, m = G.newNode(p[i0][0], p[i0][1]), n = G.newNode(p[i1][0], p[i1][1]);
+      const { id, ...base } = e;
+      G.removeEdge(id);
+      G.addEdge({ ...base, b: m.id, pts: [[a.x, a.z], ...p.slice(1, i0 + 1)] });
+      G.addEdge({ ...base, a: m.id, b: n.id, bridge: true, layer: 1, pts: p.slice(i0, i1 + 1) });
+      G.addEdge({ ...base, a: n.id, pts: [...p.slice(i1, -1), [b.x, b.z]] });
+      made++;
+    }
+  }
+  return made;
+}
+
+/** Deck widths: across the city's bridge outline, for the bridges that run through one. */
+function deckWidths(G: Graph, decks: V2[][]): Map<number, number> {
+  const out = new Map<number, number>();
+  const rings = decks.map((r) => { const g = new RayGrid(); r.forEach((p, i) => g.add(0, p, r[(i + 1) % r.length])); return { r, g, b: boxOf(r) }; });
+  const roads = new RayGrid();
+  for (const e of G.edges.values()) for (let k = 0; k + 1 < e.pts.length; k++) roads.add(e.id, e.pts[k], e.pts[k + 1]);
+  for (const e of G.edges.values()) {
+    if (!e.bridge) continue;
+    const p = resample(e.pts, 4), ws: number[] = [];
+    for (let i = 1; i < p.length - 1; i++) {
+      const q = p[i], R = rings.find(({ r, b }) => q[0] > b[0] && q[0] < b[2] && q[1] > b[1] && q[1] < b[3] && inRing2(r, q));
+      if (!R) continue;
+      const d = norm(sub(p[i + 1], p[i - 1]));
+      const N: V2 = [-d[1], d[0]], M: V2 = [d[1], -d[0]], l = R.g.hit(q, N, 60), r = R.g.hit(q, M, 60);
+      if (!Number.isFinite(l + r)) continue;
+      const par = (id: number, dx: number, dz: number) => id !== e.id && Math.abs(dx * d[0] + dz * d[1]) > 0.8;
+      if (roads.hit(q, N, l, par) < l || roads.hit(q, M, r, par) < r) continue; // it shares the deck, or runs beside / over another
+      ws.push(l + r);
+    }
+    if (ws.length < 2 || ws.length < 0.5 * (p.length - 2)) continue;
+    ws.sort((a, b) => a - b);
+    const w = ws[ws.length >> 1];
+    // two carriageways drawn as one road, but a deck each: the outline is only one of them
+    if (w >= 5 && w <= 50 && w >= e.dualGap + 6 * Math.sign(e.dualGap)) out.set(e.id, Math.round(w * 2) / 2);
+  }
+  return out;
+}
+
+const SHIFT_MAX = 9; // metres: further off than this, the outline is some other road's
+
+/**
+ * Move roads to the middle of the city's own road outlines. OSM centre lines sit a few metres off; the outline either
+ * side of a road says how far. Decks, tunnels, roundabouts, and roads sharing an outline with a parallel one stay.
+ * Junctions go where their roads agree. Nothing is joined or split, and nodes remember where they were, so ids hold.
+ */
+function centreRoads(G: Graph, outlines: number[][], buildingAt?: (x: number, z: number) => boolean) {
+  const land = new RayGrid(), roads = new RayGrid(), STEP = 6;
+  for (const r of outlines) for (let k = 0; k < r.length; k += 2) { const m = (k + 2) % r.length; land.add(0, [r[k], r[k + 1]], [r[m], r[m + 1]]); }
+  const ground = (e: E) => !e.bridge && !e.tunnel && e.layer === 0;
+  for (const e of G.edges.values()) if (ground(e)) for (let k = 0; k + 1 < e.pts.length; k++) roads.add(e.id, e.pts[k], e.pts[k + 1]);
+  const mid = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return s[s.length >> 1]; };
+  const plans = new Map<number, { p: V2[]; n: V2[]; o: number[] }>();
+  const pull = new Map<number, { n: V2; o: number; w: number }[]>();
+  for (const e of G.edges.values()) {
+    if (!ground(e) || e.roundabout) continue;
+    const p = resample(e.pts, STEP), last = p.length - 1;
+    const n = p.map((_, i): V2 => { const d = norm(sub(p[Math.min(last, i + 1)], p[Math.max(0, i - 1)])); return [-d[1], d[0]]; });
+    const raw = p.map((q, i) => {
+      const N = n[i], M: V2 = [-N[0], -N[1]], l = land.hit(q, N, 45), r = land.hit(q, M, 45);
+      if (l + r > 70) return null;
+      const par = (id: number, dx: number, dz: number) => id !== e.id && Math.abs(dx * N[1] - dz * N[0]) > 0.8;
+      if (roads.hit(q, N, l, par) < l || roads.hit(q, M, r, par) < r) return null; // it shares the outline
+      return { o: (l - r) / 2, w: l + r };
+    });
+    const ws = raw.flatMap((v) => (v ? [v.w] : [])).sort((a, b) => a - b);
+    if (ws.length < 2 || ws.length < 0.4 * p.length) continue;
+    const base = ws[Math.floor(ws.length * 0.35)]; // junctions open sideways: leave those readings out
+    if (base < 2.5) continue;
+    const good = raw.map((v) => (v && v.w < 1.4 * base && Math.abs(v.o) <= SHIFT_MAX ? v.o : null));
+    const have = good.flatMap((v) => (v === null ? [] : [v]));
+    if (have.length < 2 || have.length < 0.3 * p.length) continue;
+    // steady along the road: a running median, gaps filled from the nearest reading, then averaged
+    const med = good.map((_, i) => { const v = good.slice(Math.max(0, i - 3), i + 4).flatMap((x) => (x === null ? [] : [x])); return v.length ? mid(v) : null; });
+    let o = med.map((v, i) => { if (v !== null) return v; for (let k = 1; k <= last; k++) { const x = med[i - k] ?? med[i + k]; if (x != null) return x; } return 0; });
+    for (let r = 0; r < 4; r++) o = o.map((v, i) => (2 * v + o[Math.max(0, i - 1)] + o[Math.min(last, i + 1)]) / 4);
+    // not where it would bring the road nearer the buildings than it was (their outlines may be off instead)
+    if (buildingAt) {
+      const cap = Math.min(40, base), was = evenRoom(p, cap, buildingAt), now = evenRoom(p.map((q, i): V2 => [q[0] + n[i][0] * o[i], q[1] + n[i][1] * o[i]]), cap, buildingAt);
+      if (now < Math.min(was, base) - 1) continue;
+    }
+    plans.set(e.id, { p, n, o });
+    for (const [at, i] of [[e.a, 0], [e.b, last]]) (pull.get(at) ?? pull.set(at, []).get(at)!).push({ n: n[i], o: o[i], w: base });
+  }
+  // junctions: least squares of what each road asks across itself (wider roads count for more)
+  const by = new Map<number, V2>();
+  for (const [id, list] of pull) {
+    const node = G.nodes.get(id);
+    if (!node || node.R) continue;
+    let a = 0, b = 0, c = 0, x = 0, z = 0, W = 0;
+    for (const { n, o, w } of list) { a += w * n[0] * n[0]; b += w * n[0] * n[1]; c += w * n[1] * n[1]; x += w * n[0] * o; z += w * n[1] * o; W += w; }
+    a += 0.08 * W; c += 0.08 * W;
+    const D = a * c - b * b;
+    let d: V2 = [(x * c - z * b) / D, (z * a - x * b) / D];
+    const l = len2(d);
+    if (l > SHIFT_MAX) d = [(d[0] * SHIFT_MAX) / l, (d[1] * SHIFT_MAX) / l];
+    by.set(id, d);
+  }
+  let moved = 0; const far: number[] = [];
+  const ease = (t: number) => { const u = Math.max(0, Math.min(1, t)); return u * u * (3 - 2 * u); };
+  for (const e of G.edges.values()) {
+    const A = by.get(e.a), B = by.get(e.b), P = plans.get(e.id);
+    if (!A && !B && !P) continue;
+    const p = P ? P.p : resample(e.pts, STEP), L = polyLen(p), last = p.length - 1, fall = Math.min(P ? 24 : 40, L / 2);
+    e.pts = p.map((q, i): V2 => {
+      const s = (L * i) / last, wa = fall ? 1 - ease(s / fall) : 0.5, wb = fall ? 1 - ease((L - s) / fall) : 0.5, wm = Math.max(0, 1 - wa - wb);
+      const m: V2 = P ? [P.n[i][0] * P.o[i], P.n[i][1] * P.o[i]] : [0, 0];
+      return [q[0] + wa * (A?.[0] ?? 0) + wb * (B?.[0] ?? 0) + wm * m[0], q[1] + wa * (A?.[1] ?? 0) + wb * (B?.[1] ?? 0) + wm * m[1]];
+    });
+    if (P) { moved++; far.push(mid(P.o.map(Math.abs))); }
+  }
+  for (const [id, d] of by) { const n = G.nodes.get(id)!; n.was = [n.x, n.z]; n.x += d[0]; n.z += d[1]; }
+  // a road's ends sit exactly on its junctions
+  for (const e of G.edges.values()) { const a = G.nodes.get(e.a), b = G.nodes.get(e.b); if (a && by.has(e.a)) e.pts[0] = [a.x, a.z]; if (b && by.has(e.b)) e.pts[e.pts.length - 1] = [b.x, b.z]; }
+  return { moved, junctions: by.size, typical: far.length ? mid(far) : 0 };
 }
 
 // ---------------- the compiler ----------------
@@ -406,6 +602,11 @@ export function importNetwork(inp: ImportInput): Network {
     }
   };
   for (const e of G.edges.values()) laneDefaults(e);
+
+  if (inp.decks?.length) {
+    const n = bridgesFromPlan(G, inp.decks);
+    log(`bridges: ${n} roads drawn on the ground run over one of the city's bridges, now decks`);
+  }
 
   // ===== B. dual carriageways =====
   {
@@ -605,6 +806,8 @@ export function importNetwork(inp: ImportInput): Network {
   // the geometry passes (corridor sharing, junction clusters, curve smoothing) keep the original width rule so road
   // shapes and ids stay stable for maps edited on earlier bakes; the cross-sections use the newer rule at the end
   let modern = false;
+  const clearOf = new Map<number, number>();
+  let deckOf = new Map<number, number>();
   let dpUsed = 0;
   const assignType = (e: E) => {
     const piers = RANK[e.cls] <= 4 && parallelCover(e.pts, inp.viaducts ?? [], viaGrid, e.oneway ? 26 : 14) >= 0.5;
@@ -613,14 +816,25 @@ export function importNetwork(inp: ImportInput): Network {
     const laneW = { motorway: 3.6, trunk: 3.5, primary: 3.5, secondary: 3.3, tertiary: 3.2, busway: 3.5 }[e.cls as 'trunk'] ?? (e.cls === 'service' || e.cls === 'track' ? 4.0 : 3.0);
     const median = e.dualGap > 0 ? Math.max(0.8, Math.min(6, e.dualGap - laneW * (e.lanesF + e.lanesB) / 2)) : (!e.oneway && e.lanesF + e.lanesB >= 4 && RANK[e.cls] <= 2 ? 1.2 : 0);
     let spec: RoadTypeSpec;
-    // bridges are built structures: the DP reserve is the corridor planned around them, not their width
-    const Rdp = !['service', 'track', 'living_street'].includes(e.cls) && !flyover.has(e.id) && !(modern && e.bridge) && !inCorridor.has(e.id) ? dpReserve(e.wayIds, inp.dpWidths) : null;
+    // bridges are built structures: the DP reserve is the corridor planned around them, not their width (a bridge's own
+    // outline is)
+    const deckW = modern ? deckOf.get(e.id) : undefined;
+    const Rdp = deckW ?? (!['service', 'track', 'living_street'].includes(e.cls) && !flyover.has(e.id) && !(modern && e.bridge) && !inCorridor.has(e.id) ? dpReserve(e.wayIds, inp.dpWidths, modern) : null);
     // today's road: the DP reserve, but never wider than the free space between existing buildings
     // ... and never wider than its share of the corridor when other roads run alongside (the DP reserve
     // covers the whole corridor: main road + service roads + BRTS, not each of them)
     const [roomL, roomR] = roomOf.get(e.id) ?? [Infinity, Infinity];
-    const share = 2 * Math.min(roomL, roomR);
-    const Rraw = Rdp ? Math.max(Math.min(Rdp, freeCorridor(e.pts, Rdp, inp.buildingAt) - 0.6, share), Math.min(Rdp, 6)) : null;
+    let share = 2 * Math.min(roomL, roomR);
+    // a measured width is real, but the mapped centre line may sit off the road's middle: keep clear of the buildings on
+    // the tighter side (they stand; a road drawn over one hides it), though never narrower than without the measurement
+    if (Rdp && modern && !deckW && e.wayIds.some((id) => inp.dpWidths?.[String(id)]?.exact)) {
+      if (!clearOf.has(e.id)) {
+        const paths = RANK[e.cls] <= 2 ? 4 : RANK[e.cls] <= 3 ? 3 : 0;
+        clearOf.set(e.id, Math.max(evenRoom(e.pts, Rdp, inp.buildingAt) - 1, Math.max(1, e.lanesF + (e.oneway ? 0 : e.lanesB)) * laneW + median + paths));
+      }
+      share = Math.min(share, clearOf.get(e.id)!);
+    }
+    const Rraw = Rdp ? Math.max(Math.min(Rdp, deckW ?? freeCorridor(e.pts, Rdp, inp.buildingAt) - 0.6, share), Math.min(Rdp, 6)) : null;
     const tgt = dpTarget.get(e.id);
     const R = Rraw && Rdp && tgt ? Math.max(Math.min(tgt.R, share), Math.min(Rdp, 6)) : Rraw;
     if (R && Rdp && !modern) {
@@ -650,7 +864,7 @@ export function importNetwork(inp: ImportInput): Network {
       const fp = D >= 24 ? 3 : D >= 18 ? 2.5 : D >= 12 ? 1.8 : D >= 9 ? 1.2 : 0;
       let med = e.oneway ? 0 : e.dualGap > 0 ? Math.min(median, Math.max(1.2, 0.2 * D)) : D >= 30 ? 1.5 : 0;
       if (piers && !e.oneway) med = Math.max(med, 2.5); // metro piers stand in the median
-      rawOf.set(e.id, { Rdp, R: Rraw!, med });
+      if (!deckW) rawOf.set(e.id, { Rdp, R: Rraw!, med });
       if (tgt && !e.oneway && med > 0) med = Math.max(piers ? 2.5 : 0.8, tgt.med); // the road's median
       const carriage = Math.max(3, D - 2 * fp - med);
       // lanes: the tagged count while it fits the carriageway at a sensible width (OSM often tags one lane per
@@ -826,6 +1040,10 @@ export function importNetwork(inp: ImportInput): Network {
     for (const [id] of G.nodes) if (G.degree(id) === 0) G.nodes.delete(id);
     log(`chains joined: ${merged}; final ${G.nodes.size} nodes, ${G.edges.size} roads`);
   }
+  if (inp.outlines?.length) {
+    const c = centreRoads(G, inp.outlines, inp.buildingAt);
+    log(`centre lines: ${c.moved} roads and ${c.junctions} junctions moved to the middle of the city's road outlines (typically ${c.typical.toFixed(1)} m)`);
+  }
   dpUsed = 0;
   // final typing (merged ways → combined DP evidence), sharing corridors with parallel roads
   const squeezed = shareCorridors();
@@ -836,6 +1054,7 @@ export function importNetwork(inp: ImportInput): Network {
   for (const e of G.edges.values()) geomHw.set(e.id, hwOf(e));
   {
     modern = true;
+    if (inp.decks?.length) { deckOf = deckWidths(G, inp.decks); log(`bridge decks: ${deckOf.size} as wide as the city's outline of them`); }
     // flyovers: decks and the ramps that touch them, wherever a ground road runs alongside most of their length
     const decked = (e: E) => e.bridge || e.layer >= 1;
     const deckNodes = new Set([...G.edges.values()].filter((e) => decked(e) && !e.tunnel).flatMap((e) => [e.a, e.b]));
@@ -1074,7 +1293,7 @@ export function importNetwork(inp: ImportInput): Network {
     let id = outNode.get(n.id);
     if (id === undefined) {
       id = nodes.length;
-      nodes.push({ id, x: n.x, z: n.z, lift: lift.get(n.id) ?? 0, R: n.R, ringLanes: n.ringLanes, signals: n.signals || undefined });
+      nodes.push({ id, x: n.x, z: n.z, lift: lift.get(n.id) ?? 0, R: n.R, ringLanes: n.ringLanes, signals: n.signals || undefined, ...(n.was ? { was: n.was } : {}) });
       outNode.set(n.id, id);
     }
     return id;

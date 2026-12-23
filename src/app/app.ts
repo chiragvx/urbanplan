@@ -10,6 +10,7 @@ import { loadTile, type TileData } from '../data/tile';
 import { loadGlobal, loadManifest, type RegionManifest } from '../data/region';
 import { RegionStream } from './stream';
 import { Overview } from '../scene/overview';
+import { Districts, districtShow, type District } from '../editor/districts';
 import { frameMove, mapHome, moveMap, movePoint } from '../doc/frames';
 import { landuseRect } from '../render/materials';
 import { Heightfield } from '../geo/heightfield';
@@ -142,6 +143,10 @@ export class App implements AppApi {
     const heightAt = (x: number, z: number) => (this.hf.covers(x, z) || !this.overview?.ready ? this.hf.sampleSurface(x, z) : this.overview.height(x, z));
     this.controls = new CityControls(this.engine.canvas, this.engine.camera, (x, z) => heightAt(x, z) * (this.E?.exag ?? 1));
     this.controls.bounds = this.region?.bounds ?? this.tile.half;
+    if (this.region?.districts) {
+      this.controls.maxDist = 20000; // out to the whole city
+      void this.districts.load(base).then(() => { if (this.E) this.E.overlayDirty = true; }).catch((e) => console.error('districts', e));
+    }
     this.controls.solid = (o, d, max) => this.world.rayBuilding(o, d, max)?.t ?? null;
     this.E = new Editor(this.engine, this.controls, this.doc, this.C, this.world, this.hf, $('overlay'));
     this.E.app = this;
@@ -339,7 +344,7 @@ export class App implements AppApi {
     if (settings.value.graphics !== g) saveSettings({ graphics: g });
     this.engine.setGraphics(g);
     this.world.setGraphics(g);
-    this.world.frame(this.engine.camera.position, this.controls.focus);
+    this.world.frame(this.engine.camera.position, this.controls.focus, this.controls.flatness, this.controls.currentDist);
     this.world.needsRender = true;
   }
 
@@ -994,6 +999,25 @@ export class App implements AppApi {
   private saveDue = false;
   private cloudDue = false;
 
+  /** the city's districts, shown in the viewer when far out */
+  readonly districts = new Districts();
+  /** ground from the top of the view to the bottom (m), about */
+  get viewHeight() { return mode.value === '2d' ? this.E.view.h / this.E.view.scale : 2 * this.controls.currentDist * Math.tan((this.controls.lens * Math.PI) / 360); }
+  drawDistricts() {
+    const D = this.districts, E = this.E;
+    D.show = viewing.value ? districtShow(this.viewHeight) : 0;
+    if (!D.show) return;
+    const O = this.overview, d3 = mode.value !== '2d';
+    D.draw(E.ctx, E.view.w, E.view.h, (x, z) => E.view.toScreen(x, z), d3 ? this.engine.camera : null, (x, z) => (O?.ready ? O.height(x, z) : 0));
+  }
+  /** Into a district: near enough that its streets and buildings are there. */
+  enter(d: District) {
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const r of d.rings) for (let i = 0; i < r.length; i += 2) { x0 = Math.min(x0, r[i]); x1 = Math.max(x1, r[i]); z0 = Math.min(z0, r[i + 1]); z1 = Math.max(z1, r[i + 1]); }
+    this.districts.hover = null;
+    this.flyTo(d.x, d.z, Math.min(2800, Math.max(900, Math.max(x1 - x0, z1 - z0) * 0.9)));
+  }
+
   private overviewKey = '';
   /** when the view last moved */
   private movedAt = 0;
@@ -1004,13 +1028,14 @@ export class App implements AppApi {
     const plan = mode.value === '2d';
     const width = plan ? E.view.w / E.view.scale : this.controls.currentDist * 2;
     const x = plan ? E.view.cx : this.controls.focus.x, z = plan ? E.view.cz : this.controls.focus.z;
-    const zoomedOut = plan && width > App.OVERVIEW_WIDTH;
+    // (3D: once the last towers are gone, the far view and the districts are all there is to draw)
+    const zoomedOut = plan ? width > App.OVERVIEW_WIDTH : this.districts.list.length > 0 && viewing.value && this.controls.currentDist > 6300 && !this.controls.flatness;
     if (zoomedOut !== this.overviewMode) { this.overviewMode = zoomedOut; W.setDetail(!zoomedOut); }
     if (O?.ready) {
       if (O.pending && O.build(x, z)) this.overviewKey = '';
-      O.minHalf.value = plan ? 0.9 / E.view.scale : 0;
+      O.minHalf.value = plan ? 0.9 / E.view.scale : zoomedOut ? (0.9 * this.viewHeight) / E.view.h : 0;
       const key = `${plan}|${zoomedOut}|${S.built}|${Math.round(x / 500)},${Math.round(z / 500)}|${Math.round(Math.log2(width) * 2)}`;
-      if (key !== this.overviewKey) { this.overviewKey = key; O.setPlan(plan); O.update(S.ready, zoomedOut, { x, z, width, plan }); W.needsRender = true; }
+      if (key !== this.overviewKey) { this.overviewKey = key; O.setPlan(plan); O.update(S.ready, zoomedOut, { x, z, width, plan: plan || zoomedOut }); W.needsRender = true; }
     }
     if (zoomedOut || S.busy || S.hold()) return;
     const want = S.wants(x, z);
@@ -1056,10 +1081,10 @@ export class App implements AppApi {
         for (let i = 0; i < 15 && !moved; i++) if (Math.abs(camSig[i] - m[i]) > (i >= 12 ? 1e-3 : 2e-5)) moved = true;
         if (moved) { camSig.set(m); camSig[16] = cam.aspect; settle = 6; }
         const focus = this.controls.focus;
-        if (this.engine.updateShadows(focus, Math.min(2600, Math.max(160, this.controls.currentDist * 1.1)), false, moved)) draw = true;
+        if (this.engine.updateShadows(focus, Math.min(2600, Math.max(160, this.controls.currentDist * 1.1)), false, moved, this.controls.currentDist)) draw = true;
         // (while the view flattens into the plan the camera draws far back: detail goes by where it would be)
-        this.engine.setHaze(this.controls.pulled);
-        if (moved) { this.movedAt = now; W.frame(this.controls.eye, focus); E.overlayDirty = true; }
+        this.engine.setHaze(this.controls.pulled + Math.max(0, this.controls.currentDist - 3500) * 1.6);
+        if (moved) { this.movedAt = now; W.frame(this.controls.eye, focus, this.controls.flatness, this.controls.currentDist); E.overlayDirty = true; }
         // a few more frames after the camera stops, so LOD and shadows catch up
         if (moved || settle > 0) { draw = true; settle--; }
       }

@@ -92,6 +92,8 @@ export class CityControls {
     const c = this.cur, cp = Math.cos(c.pitch);
     return new THREE.Vector3(c.x + c.dist * cp * Math.sin(c.yaw), c.y + c.dist * Math.sin(c.pitch), c.z + c.dist * cp * Math.cos(c.yaw));
   }
+  /** 0: the ordinary view … 1: flattened to look like the plan */
+  get flatness() { return this.flat; }
   get flying() { return this.fly !== null; }
 
   /** Take the view to a pose in `secs`, flattening it (`flat` 1) or coming out of that (0). */
@@ -439,7 +441,7 @@ export class CityControls {
     const g = this.heightAt(cam.position.x, cam.position.z) + CLEAR;
     if (cam.position.y < g) cam.position.y = g;
     cam.near = Math.max(0.3, c.dist * 0.004, (D - c.dist) * 0.7 - 400);
-    cam.far = 30000 + D - c.dist;
+    cam.far = 30000 + D - c.dist + Math.max(0, c.dist - 6500) * 2;
     cam.updateProjectionMatrix();
     cam.lookAt(c.x, c.y, c.z);
   }

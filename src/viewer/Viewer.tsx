@@ -52,6 +52,16 @@ export function Viewer(p: { city?: string }) {
     const { E, app } = ui, c = app.controls, was = { pick: E.canPick, click: c.onClick, hover: c.onHover };
     E.canPick = canPick;
     let last = { t: 0, x: 0, y: 0 };
+    const districtAt = (x: number, y: number) => { const r = app.engine.canvas.getBoundingClientRect(); return app.districts.at(x - r.left, y - r.top); };
+    /** far out the districts are what the pointer is on; true: nothing else is */
+    const overDistrict = (x: number, y: number) => {
+      const d = districtAt(x, y);
+      if (d !== app.districts.hover) { app.districts.hover = d; E.overlayDirty = true; }
+      if (d) { app.engine.canvas.style.cursor = 'pointer'; if (hover.value) { hover.value = null; E.overlayDirty = true; } }
+      return !!d;
+    };
+    const planHover = (e: PointerEvent) => { if (mode.value === '2d' && !touch && !e.buttons && !overDistrict(e.clientX, e.clientY)) app.engine.canvas.style.cursor = ''; };
+    app.engine.canvas.addEventListener('pointermove', planHover);
     const tap = (x: number, y: number) => {
       const t = performance.now();
       // twice: closer
@@ -64,6 +74,8 @@ export function Viewer(p: { city?: string }) {
       }
       last = { t, x, y };
       setHint(false);
+      const D = districtAt(x, y);
+      if (D) { setFound(null); app.forget(); setPlace(null); app.enter(D); return; }
       const at = placeAt(x, y);
       setFound(null); app.forget();
       if (at === 'far') { setPlace(null); toast('Zoom in to pick a road or a building', 'info'); return; }
@@ -73,11 +85,12 @@ export function Viewer(p: { city?: string }) {
     c.onClick = (x, y) => { if (mode.value === '3d') tap(x, y); };
     c.onHover = (x, y) => {
       if (touch || c.flying) return;
+      if (overDistrict(x, y)) return;
       const at = placeAt(x, y), h = at === 'far' || at.kind === 'ground' ? null : { kind: at.kind, id: at.id };
       app.engine.canvas.style.cursor = h ? 'pointer' : 'grab';
       if (h?.id !== hover.value?.id) { hover.value = h; E.overlayDirty = true; }
     };
-    const leave = () => { if (hover.value) { hover.value = null; E.overlayDirty = true; } };
+    const leave = () => { if (app.districts.hover) { app.districts.hover = null; E.overlayDirty = true; } if (hover.value) { hover.value = null; E.overlayDirty = true; } };
     app.engine.canvas.addEventListener('pointerleave', leave);
     const letGo = planHands(app, tap);
     // (the link named a plot)
@@ -87,6 +100,7 @@ export function Viewer(p: { city?: string }) {
     return () => {
       letGo(); leave();
       app.engine.canvas.removeEventListener('pointerleave', leave);
+      app.engine.canvas.removeEventListener('pointermove', planHover);
       app.engine.canvas.style.cursor = '';
       E.canPick = was.pick; c.onClick = was.click; c.onHover = was.hover;
     };
@@ -146,7 +160,7 @@ export function Viewer(p: { city?: string }) {
 function Credits() {
   const sat = mode.value === '2d' ? ui.doc.get<'layer'>('satellite') : null;
   const over = !!sat?.visible && !!sat.source;
-  return <p class={`pv-credits ${over ? 'over' : ''}`}>© OpenStreetMap contributors{over ? ` · ${sat!.source}` : ''}</p>;
+  return <p class={`pv-credits ${over ? 'over' : ''}`}>© OpenStreetMap contributors{ui.app.region?.districts ? ' · Development Plan 2034 © MCGM' : ''}{over ? ` · ${sat!.source}` : ''}</p>;
 }
 
 const OVER = [

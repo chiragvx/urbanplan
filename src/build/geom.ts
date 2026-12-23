@@ -101,7 +101,7 @@ export function densify(ring: Float32Array, maxSeg: number): Float32Array {
 }
 
 /** Signed area in x/z (positive = clockwise when viewed from above with z pointing south). */
-export function signedArea(ring: Float32Array): number {
+export function signedArea(ring: ArrayLike<number>): number {
   let a = 0;
   const n = ring.length / 2;
   for (let i = 0; i < n; i++) {

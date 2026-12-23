@@ -1,6 +1,6 @@
 // Procedural textures (canvas) + node materials. No external art needed.
 import * as THREE from 'three/webgpu';
-import { texture, uv, positionWorld, mix, float, vec2, vec3, uniform, normalWorld, smoothstep, time, vertexColor, fract, fwidth, abs, step, positionLocal, distance } from 'three/tsl';
+import { texture, uv, positionWorld, mix, float, vec2, vec3, uniform, normalWorld, smoothstep, time, vertexColor, fract, fwidth, floor, abs, step, positionLocal, distance } from 'three/tsl';
 import { FACADE_STYLES, FLOOR, type FacadeStyle } from '../build/buildings';
 import { DARK, dimmed, groundColor, themed, waterColor } from './look';
 
@@ -15,6 +15,18 @@ export const landuseUV = () => vec2(positionWorld.x.sub(landuseRect.x).div(landu
 /** Where the 3D camera is, and how far off (m) roof details start to go and are gone. */
 export const detailEye = uniform(new THREE.Vector3());
 export const detailRange = uniform(new THREE.Vector2(160, 300));
+
+/**
+ * Buildings drop out of the 3D view by size as you draw away: each has a reach (m) it can be seen from, sinks into the
+ * ground over the last part of it, and past `REACH_MAX` none are left — the city reads as roads, parks and water.
+ */
+export const REACH_MAX = 6000, REACH_FROM = 0.62;
+/** Reach of a building by its footprint (m²) and height (m): a small house ≈ 1.9 km, a mid-rise block ≈ 3.7 km, towers all the way. */
+export const buildingReach = (area: number, h: number) => Math.min(REACH_MAX, 700 + 75 * (Math.sqrt(area) + h));
+/** `uv.x` of a building's walls and roof: its reach (in 100 m steps) and the height above its foot. */
+export const packReach = (reach: number, up: number) => Math.max(1, Math.round(reach / 100)) * 1024 + Math.min(1000, Math.max(0, up) + 1);
+/** x: scale on every reach (graphics setting); y: 1 in 3D, 0 flattened into the plan (which shows every building) */
+export const buildingLod = uniform(new THREE.Vector2(1, 1));
 
 function canvasTex(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void, srgb = true): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -104,6 +116,9 @@ export function createMaterials(landuse: THREE.Texture): Materials {
   // Buildings (walls and roofs share this material). Walls: a fine line at every floor, faded out before it gets
   // thinner than a pixel, and a soft shade where they meet the ground. `uv.y` counts floors on a wall (see buildings.ts)
   const roofs = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
+  const reachStep = floor(uv().x.div(1024)), up = uv().x.sub(reachStep.mul(1024)), reach = reachStep.mul(100).mul(buildingLod.x);
+  const sunk = smoothstep(reach.mul(REACH_FROM), reach, distance(positionLocal, detailEye)).mul(step(0.5, reachStep)).mul(buildingLod.y);
+  roofs.positionNode = positionLocal.sub(vec3(0, up.add(2).mul(sunk), 0)); // (2 m under: clear of the ground)
   const wall = smoothstep(0.5, 0.2, abs(normalWorld.y));
   const floors = uv().y.mul(4), fw = fwidth(floors);
   const edge = abs(fract(floors.sub(0.5)).sub(0.5));
