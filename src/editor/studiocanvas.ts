@@ -22,7 +22,7 @@ import { inset, sideMargin } from '../doc/plot';
 import { area, diff, flat, fromFlat, grow, inside, inter, nearest, shrink, simplify, union, type MP } from '../doc/ground';
 import { beginFloors, cancelFloors, dragFloors, endFloors, StudioHeight, type FloorsDrag } from './studioheight';
 
-const ACCENT = '#2f5bff', RED = '#e5484d', INK = '#1c2333', AMBER = '#c98300';
+const ACCENT = '#2f5bff', RED = '#e5484d', INK = '#18181a', AMBER = '#c98300';
 
 type Drag =
   | { kind: 'pan'; x: number; y: number }
@@ -746,14 +746,14 @@ export class StudioCanvas {
         const e = o.roadEdits?.[id], k0 = e?.width !== undefined ? e.width / (g.t.hwL + g.t.hwR || 1) : 1, reserve = e?.reserve ?? s.reserve;
         const L: number[] = [], R: number[] = [];
         for (let k = 0; k < g.pts.length; k += 2) { L.push(g.pts[k] + g.nrm[k] * g.t.hwL * k0, g.pts[k + 1] + g.nrm[k + 1] * g.t.hwL * k0); R.unshift(g.pts[k] - g.nrm[k] * g.t.hwR * k0, g.pts[k + 1] - g.nrm[k + 1] * g.t.hwR * k0); }
-        fill([...L, ...R], e ? ACCENT : '#8b8f98', e ? 0.3 : s.elevated ? 0.35 : 0.55);
+        fill([...L, ...R], e ? ACCENT : '#8f8f93', e ? 0.3 : s.elevated ? 0.35 : 0.55);
         if (reserve) {
           // the DP width, dashed either side
           const hw = reserve / 2, A: number[] = [], B: number[] = [];
           for (let k = 0; k < g.pts.length; k += 2) { A.push(g.pts[k] + g.nrm[k] * hw, g.pts[k + 1] + g.nrm[k + 1] * hw); B.push(g.pts[k] - g.nrm[k] * hw, g.pts[k + 1] - g.nrm[k + 1] * hw); }
           stroke(A, RED, 1, [4, 4], false); stroke(B, RED, 1, [4, 4], false);
         }
-      } else if (s?.kind === 'building') fill(s.outer, '#c9c5bb', 0.7);
+      } else if (s?.kind === 'building') fill(s.outer, '#cfcfcd', 0.7);
     }
 
     // the plot, the DP strip, the envelope at the tallest building's height
@@ -780,10 +780,10 @@ export class StudioCanvas {
         for (const p of m) for (const r of p) for (let i = 0; i < r.length; i++) { const q = this.toS(r[i][0], r[i][1]); if (i) ctx.lineTo(q[0], q[1]); else ctx.moveTo(q[0], q[1]); }
         ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.fill('evenodd'); ctx.globalAlpha = 1;
       };
-      fillMP(M.green, '#b5d39a'); fillMP(M.lawn, '#97c771'); fillMP(M.bed, '#6c9a4c'); fillMP(M.path, '#e7d8b4'); fillMP(M.apron, '#e4dfd4');
-      fillMP(M.fire, '#d6cfc2'); fillMP(M.lot, '#9aa0aa'); fillMP(M.road, '#6b707b'); fillMP(M.island, '#97c771'); fillMP(M.lotIsland, '#97c771');
+      fillMP(M.green, '#cbd6c1'); fillMP(M.lawn, '#bccab0'); fillMP(M.bed, '#9db08c'); fillMP(M.path, '#e2e2e0'); fillMP(M.apron, '#e4e4e2');
+      fillMP(M.fire, '#d4d4d2'); fillMP(M.lot, '#a4a4a8'); fillMP(M.road, '#8a8a8e'); fillMP(M.island, '#bccab0'); fillMP(M.lotIsland, '#bccab0');
       for (const line of [...G.drive, ...G.roads.map((x) => x.pts)]) stroke(line, '#ffffff', 1, [6, 6], false);
-      for (const e of d.site.elements ?? []) if (e.kind === 'parking') { const q = ringOf(e); fill(q, '#a7adb8', 0.95); stroke(q, INK, 1.2); }
+      for (const e of d.site.elements ?? []) if (e.kind === 'parking') { const q = ringOf(e); fill(q, '#acacb0', 0.95); stroke(q, INK, 1.2); }
       // bays: their sides in white, the back darker
       ctx.lineWidth = Math.max(0.5, 0.12 * this.k);
       for (const bay of d.parking.levels.filter((l) => l.kind === 'surface' || l.kind === 'lot').flatMap((l) => l.bays)) {
@@ -793,7 +793,7 @@ export class StudioCanvas {
         ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.stroke();
       }
       // the drawn outlines of the lots and gardens (what the layers above leave of them is what shows)
-      for (const e of d.site.elements ?? []) if (e.kind === 'lot' || e.kind === 'garden') stroke(ringOf(e), e.kind === 'lot' ? '#5d636e' : '#3f7a2c', 1, [4, 3]);
+      for (const e of d.site.elements ?? []) if (e.kind === 'lot' || e.kind === 'garden') stroke(ringOf(e), e.kind === 'lot' ? '#5d636e' : '#6b8060', 1, [4, 3]);
       // planting and benches
       if (this.k > 0.8) {
         for (const t of M.plants) {
@@ -805,7 +805,7 @@ export class StudioCanvas {
         }
         if (this.k > 2.5) for (const [x, z, a] of M.benches) {
           const p = this.toS(x, z);
-          ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(a + Math.PI / 2); ctx.fillStyle = '#7a5a3c'; ctx.fillRect(-0.8 * this.k, -0.22 * this.k, 1.6 * this.k, 0.45 * this.k); ctx.restore();
+          ctx.save(); ctx.translate(p[0], p[1]); ctx.rotate(a + Math.PI / 2); ctx.fillStyle = '#8a8784'; ctx.fillRect(-0.8 * this.k, -0.22 * this.k, 1.6 * this.k, 0.45 * this.k); ctx.restore();
         }
       }
       for (const w of G.wall) stroke(w, INK, 2.2, [], false);
@@ -815,17 +815,17 @@ export class StudioCanvas {
       }
       // the hand-placed play areas and water tanks
       for (const e of d.site.elements ?? []) {
-        if (e.kind === 'play') { const q = ringOf(e); fill(q, '#e9cf9b', 0.9); stroke(q, '#b08a4a', 1.2, [3, 2]); }
+        if (e.kind === 'play') { const q = ringOf(e); fill(q, '#dcd9d2', 0.9); stroke(q, '#8f8c86', 1.2, [3, 2]); }
         if (e.kind === 'tank') for (const q of elementRings(e)) { fill(q, '#7fa7c9', 0.95); stroke(q, '#3b6a90', 1.4); }
-        if (e.kind === 'trees') stroke(ringOf(e), '#3f7a2c', 1, [2, 3]);
+        if (e.kind === 'trees') stroke(ringOf(e), '#6b8060', 1, [2, 3]);
       }
       // the fire tender's way round the tall buildings, only where it's blocked (a departure: amber)
       for (const b of d.buildings) if (!b.fireOk) for (const q of b.fire) stroke(q, AMBER, 1.6, [2, 3]);
       for (const b of d.buildings) {
         for (const q of b.quads) fill(q, '#ffffff');
         for (const u of b.units) { fill(u.ring, UNIT_COLOR[u.t], 0.85); if (this.k > 2.2) stroke(u.ring, '#ffffff', 0.8); }
-        for (const c of b.corridors) fill(c, '#d9dce3');
-        for (const c of b.cores) fill(c, '#6b7280');
+        for (const c of b.corridors) fill(c, '#dcdcde');
+        for (const c of b.cores) fill(c, '#6f6f73');
         // past the margins: only the part outside the envelope at its height, hatched; into another building: red
         if (b.clash === 'margins' && r.net.length >= 6) {
           const env = inset(r.net, r.edges, r.rules.front, sideMargin(r.rules, b.height));

@@ -25,7 +25,7 @@
 .dpr-opacity { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 999px; background: rgba(12, 12, 13, 0.72); }
 .dpr-opacity input { width: 96px; accent-color: #fff; }
 .dpr-hint { position: absolute; z-index: 500; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 8px 14px; border-radius: 999px; background: rgba(12, 12, 13, 0.8); color: #fff; font-size: var(--up-text-sm); white-space: nowrap; pointer-events: none; }
-.dpr-pin span { display: block; width: 28px; height: 28px; background: #2f5bff; border: 3px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
+.dpr-pin span { display: block; width: 28px; height: 28px; background: #0a0a0a; border: 3px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
 
 .dpr-panel { border-left: 1px solid var(--up-line); padding: var(--up-space-5); overflow-y: auto; max-height: min(74vh, 720px); min-height: 560px; }
 .dpr-empty { display: grid; gap: var(--up-space-3); align-content: start; }

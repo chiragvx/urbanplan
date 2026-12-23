@@ -500,8 +500,29 @@ function outline(E: Editor, id: Id, color: string, width: number, fill: number) 
     poly(E, o.pts, false, color, Math.max(width + 2, o.size * E.view.scale + 3), 0, -o.depth * 0);
     return;
   }
-  if (o.kind === 'building') poly(E, o.outer, true, color, width, fill);
+  if (o.kind === 'building') {
+    if (mode.value === '2d') poly(E, o.outer, true, color, width, fill);
+    else buildingOutline(E, o.outer, o.h, color, width, fill);
+  }
   if (o.kind === 'plot') poly(E, o.ring, true, color, width + 0.5, 0);
+}
+
+/** A building in 3D: marked round its roof, where it's seen (not round its foot, behind its own walls). */
+function buildingOutline(E: Editor, ring: number[], h: number, color: string, width: number, fill: number) {
+  // (its height counts from the highest ground it stands on, as it's built)
+  let hi = -Infinity;
+  for (let i = 0; i < ring.length; i += 2) hi = Math.max(hi, E.hf.sampleSurface(ring[i], ring[i + 1]));
+  const ctx = E.ctx, pts: [number, number][] = [];
+  for (let i = 0; i < ring.length; i += 2) {
+    const p = E.project(ring[i], ring[i + 1], hi + h - E.hf.sampleSurface(ring[i], ring[i + 1]));
+    if (!p) return;
+    pts.push(p);
+  }
+  ctx.beginPath();
+  pts.forEach((p, i) => { if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
+  ctx.closePath();
+  if (fill > 0) { ctx.globalAlpha = fill; ctx.fillStyle = color; ctx.fill(); ctx.globalAlpha = 1; }
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.stroke();
 }
 
 /** In the plan, bridges and flyovers get a purple edge so they read as above the roads they cross. */

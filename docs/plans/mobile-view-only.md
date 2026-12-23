@@ -105,6 +105,8 @@ One Share sheet, used by Pro and the dashboard:
 
 ## 5. The simple editor (/app/) on a phone
 
+> **Changed 2026-12-23.** On a phone /app/ now goes to the viewer at /map/ (`src/viewer/`, [suite.md](suite.md)), on the same city, place and map. Without a city in the address it asks for one. The "works on a computer" screen described below, and in phase 5, is gone.
+
 - **`?map=<url>`:** opens in its existing view mode (`readOnly` signal). "Edit a copy" (`file.fork`) is hidden on a phone.
 - **No map given:** a short screen: "The map editor works on a computer," with links to the dashboard and to the gallery of published maps (view mode).
 - **Its own Copy link** is replaced by the same native share call.

@@ -1,5 +1,6 @@
 // App shell: boot, files (open / save / autosave / publish / fork), review queue, exports, frame loop.
 import { isPhone } from '../device';
+import type { Item } from '../search/find';
 import * as THREE from 'three/webgpu';
 import { Engine, PERF_URL, type Graphics } from '../render/engine';
 import { releaseUploaded } from '../render/release';
@@ -33,9 +34,8 @@ import { World } from '../scene/world';
 import { OsmCompare } from '../editor/osmcompare';
 import { Reference } from '../scene/reference';
 import { Editor, type AppApi } from '../editor/editor';
-import { bindShortcuts } from '../editor/commands';
 import {
-  dialog, docVersion, dpRegionsOn, lineLayer, mode, readOnly, saveSettings, select, selection, settings, stale3d, status, surveyFilter, toast, tool, osmCompare } from '../editor/state';
+  dialog, docVersion, dpRegionsOn, lineLayer, mode, readOnly, saveSettings, select, selection, settings, stale3d, status, surveyFilter, toast, tool, viewing, osmCompare } from '../editor/state';
 
 /** A region in the survey list. */
 export interface SurveyItem { id: string; cls: string; reserved: boolean; area: number; code?: string; status: SurveyStatus; x: number; z: number }
@@ -71,12 +71,14 @@ export class App implements AppApi {
   readonly bootTimes: Record<string, number> = {};
 
   /** Boot on a region (`region`) or a single tile (`tile`). `film`: film mode (src/film) drives every frame itself. */
-  async boot(src: { tile?: string; region?: string }, progress: (f: number, msg: string) => void, opts: { film?: boolean } = {}) {
+  async boot(src: { tile?: string; region?: string }, progress: (f: number, msg: string) => void, opts: { film?: boolean; keys?: (E: Editor) => void } = {}) {
     const $ = (id: string) => document.getElementById(id) as HTMLCanvasElement;
     let tb = performance.now();
     const lap = (k: string) => { const t = performance.now(); this.bootTimes[k] = Math.round(t - tb); tb = t; };
     this.engine = new Engine($('gl'));
     this.engine.onLost = () => void this.recoverGpu();
+    if (viewing.value) readOnly.value = true;
+    if (isPhone()) settings.value = { ...settings.value, graphics: 'simple' };
     await this.engine.init(settings.value.graphics);
     this.engine.setTimeOfDay(10.5 * 60);
     lap('engine');
@@ -139,6 +141,7 @@ export class App implements AppApi {
     const heightAt = (x: number, z: number) => (this.hf.covers(x, z) || !this.overview?.ready ? this.hf.sampleSurface(x, z) : this.overview.height(x, z));
     this.controls = new CityControls(this.engine.canvas, this.engine.camera, (x, z) => heightAt(x, z) * (this.E?.exag ?? 1));
     this.controls.bounds = this.region?.bounds ?? this.tile.half;
+    this.controls.solid = (o, d, max) => this.world.rayBuilding(o, d, max)?.t ?? null;
     this.E = new Editor(this.engine, this.controls, this.doc, this.C, this.world, this.hf, $('overlay'));
     this.E.app = this;
     if (this.region && this.stream) {
@@ -185,7 +188,7 @@ export class App implements AppApi {
       return out;
     };
     this.E.onAfterChange = (c) => this.afterChange(c);
-    bindShortcuts(this.E);
+    opts.keys?.(this.E);
     this.bindDrop();
     // start in the plan view, framing Koregaon Park (or, in a region, where the window opened)
     this.engine.setPlan(true); this.world.setPlan(true); this.engine.plan = true;
@@ -196,6 +199,7 @@ export class App implements AppApi {
     progress(0.97, 'Opening your map…');
     await this.restore();
     this.resumeView();
+    if (!viewing.value) this.pickUp();
     // signed in (now or later): the map goes to the account too
     let was = false;
     void startAuth();
@@ -205,9 +209,86 @@ export class App implements AppApi {
       zoom: () => this.E.zoomToSelection(),
     });
     lap('rest');
-    console.info('%cUrbanPlan editor', 'font-weight:bold;color:#ff6a2b', '— script edits with `city`, e.g. city.help()');
+    console.info('%cUrbanPlan editor', 'font-weight:bold', '— script edits with `city`, e.g. city.help()');
     console.info('[UrbanPlan] boot', JSON.stringify(this.bootTimes));
     this.loop();
+  }
+
+  /** What the link asked for: a plot picked (back from UrbanPlan Pro), or from the viewer a road picked or a plot to draw. */
+  private pickUp() {
+    const u = new URL(location.href), q = u.searchParams, plot = q.get('plot'), road = q.get('road'), draw = q.get('tool') === 'plot';
+    if (plot && this.doc.get(plot)?.kind === 'plot') select([{ kind: 'plot', id: plot }]);
+    if (road && this.doc.get(road)?.kind === 'road') select([{ kind: 'road', id: road }]);
+    if (draw && !readOnly.value) this.E.setTool('plot');
+    if (road || draw) { q.delete('road'); q.delete('tool'); history.replaceState(null, '', u); }
+  }
+
+  /** The viewer opens on the city in 3D (or the plan, when the link says so). */
+  lookRound() {
+    const c = this.controls;
+    this.E.view.stop(true);
+    if (mode.value === '3d') return; // (back from a graphics reset, where it was)
+    if (new URLSearchParams(location.search).get('view') === '2d') return;
+    this.E.setMode('3d', true);
+    c.dist = this.atScale ? Math.min(1500, Math.max(150, c.dist)) : 650;
+    c.pitch = 0.7; c.snap();
+  }
+
+  /** Over to a point, in either view; `dist`: how far the 3D camera stands from it (m). */
+  flyTo(x: number, z: number, dist: number) {
+    if (mode.value === '3d') { this.controls.flyTo(x, z, dist); return; }
+    const V = this.E.view, s = V.h / (2 * dist * Math.tan((this.controls.lens * Math.PI) / 360));
+    V.goTo(x, z, Math.min(V.maxScale, Math.max(V.minScale, s)), 700);
+  }
+
+  /** height (m) of the building a search found: its name stands over the roof */
+  foundHeight = 0;
+  private visiting = 0;
+  /** Fly to something found by name and outline it once its part of the city is in: what it is on the map, if it's there. */
+  async visit(it: Item): Promise<{ kind: 'road' | 'building'; id: Id } | null> {
+    // (one search at a time)
+    this.forget();
+    const n = this.visiting;
+    this.flyTo(it.x, it.z, Math.min(1500, Math.max(it.kind === 'building' ? 260 : 380, it.size * 1.8)));
+    if (it.kind !== 'building' && it.kind !== 'road') return null;
+    for (let k = 0; k < 40 && n === this.visiting; k++) {
+      await new Promise((r) => setTimeout(r, 250));
+      if (n !== this.visiting) return null;
+      if (it.kind === 'road') {
+        const ids = (it.roads ?? [it.id]).filter((id) => this.doc.get(id));
+        // (its road is known city-wide; its sections come with the pieces)
+        if (this.doc.all('section').some((s) => !!s.road && ids.includes(s.road))) { select(ids.map((id) => ({ kind: 'road', id }))); return { kind: 'road', id: ids[0] }; }
+      } else {
+        const under = this.world.buildingAt(it.x, it.z);
+        const id = under ?? this.doc.all('building').find((b) => b.name === it.name && Math.hypot(b.outer[0] - it.x, b.outer[1] - it.z) < 250)?.id;
+        if (id) { this.foundHeight = this.doc.get<'building'>(id)?.h ?? 0; select([{ kind: 'building', id }]); return { kind: 'building', id }; }
+      }
+    }
+    return null;
+  }
+  /** Take the outline off again. */
+  forget() { this.visiting++; this.foundHeight = 0; select([]); }
+
+  fromLatLon(lat: number, lon: number): [number, number] { return [(lon - this.tile.center[1]) * this.tile.proj.kx, -(lat - this.tile.center[0]) * this.tile.proj.kz]; }
+  inCity(x: number, z: number) { const B = this.region?.bounds, h = this.tile.half; return B ? x > B[0] && x < B[2] && z > B[1] && z < B[3] : Math.abs(x) < h && Math.abs(z) < h; }
+
+  /** Where the view is, as links say it: "lat,lon,zoom" (zoom as on web maps). */
+  get at(): string {
+    const [x, z] = this.E.centre, [lat, lon] = this.toLatLon(x, z);
+    const view = this.controls.currentDist / 0.7;
+    const px = mode.value === '2d' ? this.E.view.scale : this.engine.canvas.clientHeight / (2 * view * Math.tan((this.controls.lens * Math.PI) / 360));
+    return `${lat.toFixed(5)},${lon.toFixed(5)},${Math.log2(px * 156543.03 * Math.cos((lat * Math.PI) / 180)).toFixed(1)}`;
+  }
+
+  /** The viewer's Share: this place (or the published map) through a phone's share sheet, else the link copied. */
+  shareView(title: string) {
+    const u = new URL(location.href), q = u.searchParams;
+    // (a map in this browser or account opens for nobody else: the link is to the place)
+    for (const k of ['local', 'project', 'plot']) q.delete(k);
+    q.set('at', this.at);
+    if (mode.value === '2d') q.set('view', '2d'); else q.delete('view');
+    if (isPhone() && typeof navigator.share === 'function') { void navigator.share({ title, url: u.href }).catch(() => {}); return; }
+    navigator.clipboard?.writeText(u.href).then(() => toast('Link copied', 'ok'), () => toast('Couldn’t copy the link', 'warn'));
   }
 
   /** The 3D look (Settings): simple (light) or high. */
@@ -279,7 +360,8 @@ export class App implements AppApi {
     setTimeout(() => location.reload(), 600);
   }
 
-  private rememberView() {
+  /** Keep the view for the next page in this tab that opens the map (a reload, or the viewer handing over to the editor). */
+  rememberView() {
     const E = this.E, c = this.controls;
     if (!E || !c) return;
     const v = { mode: mode.value, cx: E.view.cx, cz: E.view.cz, scale: E.view.scale, t: [c.target.x, c.target.y, c.target.z], yaw: c.yaw, pitch: c.pitch, dist: c.dist };
@@ -293,7 +375,7 @@ export class App implements AppApi {
     if (!v) return;
     this.E.view.cx = v.cx; this.E.view.cz = v.cz; this.E.view.scale = v.scale; this.E.view.apply();
     if (v.mode === '3d') {
-      this.E.setMode('3d');
+      this.E.setMode('3d', true);
       const c = this.controls;
       c.target.set(v.t[0], v.t[1], v.t[2]); c.yaw = v.yaw; c.pitch = v.pitch; c.dist = v.dist; c.snap();
     }
@@ -304,6 +386,8 @@ export class App implements AppApi {
   /** in a region: where the first view looks, relative to the window centre, and how close (pixels per metre) */
   private startOffset: [number, number] = [0, 0];
   private startScale = 0.5;
+  /** the link said how close */
+  private atScale = false;
 
   /**
    * A link to a place: `?at=<lat>,<lon>[,<zoom>]` (zoom as on web maps, 17 ≈ a neighbourhood) — the point in the
@@ -330,8 +414,8 @@ export class App implements AppApi {
   private async startPoint(R: RegionManifest): Promise<[number, number]> {
     const at = this.atParam(R);
     let p: [number, number] | null = at?.p ?? null;
-    if (at?.scale) this.startScale = at.scale;
-    if (!p) try {
+    if (at?.scale) { this.startScale = at.scale; this.atScale = true; }
+    if (!p && !viewing.value) try {
       const last = await this.lastHere(R.id, R.legacy);
       if (last) {
         const f = this.toRegion(parse(last.text), R);
@@ -358,6 +442,12 @@ export class App implements AppApi {
     await repo.probe();
     if (url) { await this.openUrl(url, true); return; }
     // from the start menu: one of this browser's maps, a project in the account, a new map, or a file picked there
+    // (the viewer shows the city, or the map its link names; it stays in the address, so a reload shows it again)
+    if (viewing.value) {
+      const l = q.get('local'), p = q.get('project');
+      if (p) await this.openProject(p); else if (l) await this.openLocal(l);
+      return;
+    }
     const lid = q.get('local'), pid = q.get('project'), fresh = q.has('new'), picked = q.get('open') === 'file', std = q.get('std');
     for (const k of ['local', 'project', 'new', 'open', 'std']) q.delete(k);
     if (lid || pid || fresh || picked || std) history.replaceState(null, '', `${location.pathname}?${q}`);
@@ -391,7 +481,7 @@ export class App implements AppApi {
     if (this.region && f.meta.base === this.region.fingerprint) {
       this.doc.load(new Map(Object.entries(f.objects)), { ...f.meta });
       this.issues.orphans = [];
-      readOnly.value = viewOnly || isPhone();
+      readOnly.value = viewOnly || viewing.value;
       select([]);
       if (source) status.value = `Opened ${source}`;
       docVersion.value++;
@@ -401,7 +491,7 @@ export class App implements AppApi {
     const r = openMap(this.doc, f);
     if (this.region) this.doc.meta.base = this.region.fingerprint;
     this.issues.orphans = r.unresolved.map((u) => ({ id: u.id, title: u.entry.loc?.name ?? u.id }));
-    readOnly.value = viewOnly || isPhone();
+    readOnly.value = viewOnly || viewing.value;
     select([]);
     if (r.remapped.length) toast(`${r.remapped.length} edit(s) re-attached to roads that changed in the base map`, 'info');
     if (r.unresolved.length) toast(`${r.unresolved.length} edit(s) no longer match the base map — see Issues`, 'warn');
@@ -516,7 +606,7 @@ export class App implements AppApi {
   }
 
   newMap(ask = true) {
-    if (isPhone()) return; // (a phone views maps, it doesn't make them)
+    if (viewing.value) return;
     if (ask && this.doc.editCount && !confirm('Start a new map? Your current map stays saved in this browser.')) return;
     void this.persist();
     this.doc.load(new Map(), newMeta(this.tile.id, this.doc.meta.base ?? '', settings.value.author));
@@ -527,7 +617,7 @@ export class App implements AppApi {
   }
 
   fork() {
-    if (isPhone()) return;
+    if (viewing.value) return;
     const m = this.doc.meta;
     const fresh = newMeta(this.tile.id, m.base ?? '', settings.value.author);
     this.doc.meta = { ...fresh, cloud: null, name: `${m.name} (my copy)`, description: m.description, forkedFrom: { name: m.name, author: m.author, id: m.id, url: new URLSearchParams(location.search).get('map') ?? undefined } };
@@ -555,6 +645,9 @@ export class App implements AppApi {
     clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => void this.persist(), 900);
   }
+
+  /** Save in this browser now (the page is about to change). */
+  async keep() { clearTimeout(this.saveTimer); await this.persist(); }
 
   /** Autosave into this browser; then, signed in, into the account a few seconds behind. */
   private async persist(cloud = true) {
@@ -661,8 +754,6 @@ export class App implements AppApi {
   }
 
   copyLink() {
-    // (a published map open on a phone: the device's own share sheet, with this address)
-    if (isPhone() && new URLSearchParams(location.search).has('map') && typeof navigator.share === 'function') { void navigator.share({ title: this.doc.meta.name, url: location.href }).catch(() => {}); return; }
     const at = prompt('Where is the map file hosted? (a URL to the .urbanplan.json, e.g. a GitHub raw link or gist)');
     if (!at) return;
     const link = `${location.origin}${location.pathname}?map=${encodeURIComponent(at.trim())}`;
@@ -878,7 +969,7 @@ export class App implements AppApi {
     if (this.E.markers.length) this.showMarkers(true);
     if (c.origin !== 'load') this.scheduleSave();
     for (const id of c.ids) if (this.doc.get(id)?.kind === 'layer' || this.doc.base.get(id)?.kind === 'layer') { this.world.applyLayers(); this.lastView = ''; break; }
-    document.title = `${this.doc.dirty ? '• ' : ''}${this.doc.meta.name} — UrbanPlan`;
+    if (!viewing.value) document.title = `${this.doc.dirty ? '• ' : ''}${this.doc.meta.name} — UrbanPlan`;
   }
 
   private loop() {
@@ -902,7 +993,9 @@ export class App implements AppApi {
         if (moved) { camSig.set(m); camSig[16] = cam.aspect; settle = 6; }
         const focus = this.controls.focus;
         if (this.engine.updateShadows(focus, Math.min(2600, Math.max(160, this.controls.currentDist * 1.1)), false, moved)) draw = true;
-        if (moved) { W.frame(cam.position, focus); E.overlayDirty = true; }
+        // (while the view flattens into the plan the camera draws far back: detail goes by where it would be)
+        this.engine.setHaze(this.controls.pulled);
+        if (moved) { W.frame(this.controls.eye, focus); E.overlayDirty = true; }
         // a few more frames after the camera stops, so LOD and shadows catch up
         if (moved || settle > 0) { draw = true; settle--; }
       }
@@ -920,7 +1013,8 @@ export class App implements AppApi {
         releaseUploaded(this.engine.renderer);
         this.perfFrame?.(now);
         // dynamic resolution in 3D: few fixed steps, decided over ≥2 s of continuous rendering, at most every 4 s
-        if (mode.value === '3d' && rendered) {
+        // (never while the view moves between 2D and 3D or flies: the picture would jump)
+        if (mode.value === '3d' && rendered && !this.controls.flying) {
           busy += dt; busyFrames++;
           if (busy > 2) {
             const fps = busyFrames / busy;

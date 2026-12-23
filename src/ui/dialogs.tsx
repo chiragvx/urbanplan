@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { dialog, docVersion, profileOpen, readOnly, saveSettings, selection, settings } from '../editor/state';
 import { ui } from './ctx';
-import { mapStandard, setMapStandard } from './RoadPicker';
+import { mapStandard, setMapStandard } from './standard';
 import { STANDARDS } from '../assets/roadmodel';
 import { Icon, Seg, Toggle, prettyKeys } from './components';
 import { COMMANDS } from '../editor/commands';
@@ -193,7 +193,7 @@ function HelpDialog() {
             <li><b>Bridges and tunnels</b>: <kbd>PgUp</kbd>/<kbd>PgDn</kbd> set the height while drawing (below zero = underground) — crossings at the same level become junctions, others pass over or under. With a road selected, <kbd>Shift</kbd>+<kbd>PgUp</kbd> makes it a flyover, <kbd>Shift</kbd>+<kbd>PgDn</kbd> an underpass / tunnel (both with ramps), <kbd>Home</kbd> brings it back to the ground. <kbd>X</kbd> sees tunnels in 3D.</li>
             <li><b>Snapping</b>: junctions, roads at your level, 90° / 45° to the road you start from, guide lines from road ends, round lengths. <kbd>Shift</kbd> = 15° steps, hold <kbd>Ctrl</kbd> to skip, <kbd>S</kbd> toggles. <kbd>B</kbd> bulldozes; <kbd>K</kbd> splits a road so part of it can differ.</li>
             <li><b>Terrain</b> (<kbd>T</kbd>): raise, level, soften, slope, restore, pad, embankment, pond — <kbd>1</kbd>–<kbd>8</kbd>, <kbd>[</kbd> <kbd>]</kbd> brush. <kbd>Shift</kbd>+<kbd>T</kbd> terrain view. <kbd>G</kbd> grades selected roads (fixed profile, 96 m stations), <kbd>Shift</kbd>+<kbd>G</kbd> back to following the terrain.</li>
-            <li><kbd>Tab</kbd> flips between 2D and 3D — all tools work in both; in 3D drag empty ground to pan, right-drag to orbit. <kbd>X</kbd> x-ray shows pipes underground. <kbd>D</kbd> shows the DP sheets underneath.</li>
+            <li><kbd>Tab</kbd> flips between 2D and 3D — all tools work in both; in 3D drag to pan, right-drag to orbit, scroll to zoom to the pointer; click a road first, then drag it to bend it. <kbd>X</kbd> x-ray shows pipes underground. <kbd>D</kbd> shows the DP sheets underneath.</li>
             <li>Everything is undoable. Your work autosaves in this browser; <b>Save</b> writes a <code>.urbanplan.json</code> file.</li>
             <li>In the browser console, <code>city</code> scripts the same edits: <code>city.roads(&#123; name: /Nagar/ &#125;).width(30)</code> — try <code>city.help()</code>.</li>
           </ul>
@@ -293,13 +293,13 @@ function ProfileChart(p: { id: string }) {
     <svg class="profile-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
       <path d={`${path(ground)}L${X(L)},${H}L${X(0)},${H}Z`} fill="rgba(160,120,80,0.25)" stroke="#a07850" stroke-width="1.5" />
       {terraformed && <path d={path(orig)} fill="none" stroke="#a07850" stroke-width="1" stroke-dasharray="4 3" opacity="0.8" />}
-      <path d={path(road)} fill="none" stroke="#2f5bff" stroke-width="2.5" />
+      <path d={path(road)} fill="none" stroke="var(--accent)" stroke-width="2.5" />
       {G && stS.map((u, i) => (
-        <rect key={'g' + i} x={X(u) - 5} y={Y(stZ[i]) - 5} width={10} height={10} fill={i === 0 || i === m - 1 ? '#ff6a2b' : '#fff'} stroke="#2f5bff" stroke-width="2"
+        <rect key={'g' + i} x={X(u) - 5} y={Y(stZ[i]) - 5} width={10} height={10} fill={i === 0 || i === m - 1 ? 'var(--accent)' : 'var(--panel)'} stroke="var(--accent)" stroke-width="2"
           style={{ cursor: i === 0 || i === m - 1 ? 'default' : 'ns-resize' }} onPointerDown={(e) => dragStation(i, e as unknown as PointerEvent)}><title>{`station ${i} · ${stZ[i].toFixed(2)} m`}</title></rect>
       ))}
       {!G && P.map((a, k) => (
-        <circle key={k} cx={X(anchorS[k])} cy={Y(hf.sample(a.x, a.z) + hf.base + a.lift)} r={k === 0 || k === P.length - 1 ? 4 : 6} fill={k === 0 || k === P.length - 1 ? '#ff6a2b' : '#fff'} stroke="#2f5bff" stroke-width="2"
+        <circle key={k} cx={X(anchorS[k])} cy={Y(hf.sample(a.x, a.z) + hf.base + a.lift)} r={k === 0 || k === P.length - 1 ? 4 : 6} fill={k === 0 || k === P.length - 1 ? 'var(--accent)' : 'var(--panel)'} stroke="var(--accent)" stroke-width="2"
           style={{ cursor: k === 0 || k === P.length - 1 ? 'default' : 'ns-resize' }} onPointerDown={(e) => drag(k, e as unknown as PointerEvent)} />
       ))}
       <text x="4" y="12" class="axis">{hi.toFixed(0)} m</text><text x="4" y={H - 22} class="axis">{lo.toFixed(0)} m</text>

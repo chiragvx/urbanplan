@@ -53,11 +53,11 @@ export function MapPageMr() {
           <p class="small muted"><a href={href('pune/map/')} hrefLang="en" lang="en">Read this page in English: Pune 3D map</a></p>
           <div class="place-grid">
             <figure class="place-map city-map">
-              <img src={href(M.svg.map)} width={M.svg.w} height={M.svg.h} fetchpriority="high" alt={`पुण्याच्या मुख्य रस्त्यांचा नकाशा: महामार्ग आणि प्रमुख रस्ते नारिंगी रंगात, आणि स्वतंत्र पान असलेली ${places} ठिकाणे`} />
+              <img src={href(M.svg.map)} width={M.svg.w} height={M.svg.h} fetchpriority="high" alt={`पुण्याच्या मुख्य रस्त्यांचा नकाशा: महामार्ग आणि प्रमुख रस्ते काळ्या रंगात, आणि स्वतंत्र पान असलेली ${places} ठिकाणे`} />
               <figcaption class="legend place-legend">
-                <span><i class="legend-swatch" style="background:#ff6a2b" /> महामार्ग आणि प्रमुख रस्ते</span>
-                <span><i class="legend-swatch" style="background:#9e958a" /> उप-प्रमुख आणि जोड रस्ते</span>
-                <span><i class="legend-swatch round" style="background:#1d1a17" /> ठिकाणांची पाने</span>
+                <span><i class="legend-swatch" style="background:#0a0a0a" /> महामार्ग आणि प्रमुख रस्ते</span>
+                <span><i class="legend-swatch" style="background:#a3a3a3" /> उप-प्रमुख आणि जोड रस्ते</span>
+                <span><i class="legend-swatch round" style="background:#0a0a0a" /> ठिकाणांची पाने</span>
               </figcaption>
             </figure>
             <aside class="place-side">

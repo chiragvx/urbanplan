@@ -13,6 +13,8 @@ export interface AnchorRef { owner: Id; k: number; handle?: 'in' | 'out' }
 
 export const tool = signal<Tool>('select');
 export const mode = signal<ViewMode>('2d');
+/** the view asked for: `mode` follows when the move into the plan is over */
+export const modeGoal = signal<ViewMode>('2d');
 export const selection = signal<Sel[]>([]);
 /** what a box select (marquee) picks up; junctions also come when nothing else was caught */
 export const boxKinds = signal<{ roads: boolean; junctions: boolean; assets: boolean; plots: boolean }>({ roads: true, junctions: false, assets: true, plots: true });
@@ -22,6 +24,8 @@ export const anchorSel = signal<AnchorRef | null>(null);
 export const docVersion = signal(0);
 /** viewing someone's published map: editing locked until "Edit a copy" */
 export const readOnly = signal(false);
+/** the viewer (/map/, src/viewer): nothing on the map can be changed or saved */
+export const viewing = signal(false);
 /** Site Studio: the plot open in it, its tool, the building and node selected, the level shown (-1 = flats) */
 export const studio = signal<Id | null>(null);
 export const studioTool = signal<'select' | 'draw' | import('../doc/site').ShelfTool>('select');

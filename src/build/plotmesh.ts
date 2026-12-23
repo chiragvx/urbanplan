@@ -24,16 +24,16 @@ export interface PlotTree { x: number; z: number; y: number; s: number; h: numbe
 export interface PlotModel { solid: GeomBuilder; glass: GeomBuilder; trees: PlotTree[] }
 
 const C = {
-  plinth: rgbHex(0xb8b1a4), paving: rgbHex(0xd9d3c7), asphalt: rgbHex(0x50555d), paint: rgbHex(0xf2f0ea),
-  lawn: rgbHex(0x7ea85c), bay: rgbHex(0x676c74), wall: rgbHex(0xe8e2d6), coping: rgbHex(0xc7bfb0), post: rgbHex(0x7b8089),
-  slab: rgbHex(0xf4f1ea), roof: rgbHex(0xc9c4ba), tank: rgbHex(0x2b2e33), solar: rgbHex(0x2c3a55), column: rgbHex(0xd6d0c4),
-  ceiling: rgbHex(0xe9e5dc), glassFlat: rgbHex(0x56697a), glassOffice: rgbHex(0x5f7d93), spandrel: rgbHex(0x37414b),
-  mullion: rgbHex(0x2a3038), dado: rgbHex(0xa9a59c), clad: rgbHex(0xd7dbde), rib: rgbHex(0xc3c8cc), shutter: rgbHex(0x6f757c),
-  metalRoof: rgbHex(0x9eabb5), dock: rgbHex(0x9a958b), fire: rgbHex(0xe5484d),
-  soil: rgbHex(0x8a7a62), kerb: rgbHex(0xc9c3b6), lotTop: rgbHex(0x5d6168), pavers: rgbHex(0xc4bdb0), path: rgbHex(0xd8c9a8),
-  lawn2: rgbHex(0x86ad60), mulch: rgbHex(0x6a5038), brick: rgbHex(0xa0644a), stop: rgbHex(0xd9d4ca), bench: rgbHex(0x7a5a3c),
-  benchLeg: rgbHex(0x3e4248), yellow: rgbHex(0xe8c547), amber: rgbHex(0xe0a020), amberDeep: rgbHex(0xb87800),
-  sand: rgbHex(0xe2c995), tankBody: rgbHex(0xd8dde2), play: rgbHex(0xd9534f),
+  plinth: rgbHex(0xb2b2b0), paving: rgbHex(0xd4d3d2), asphalt: rgbHex(0x97979b), paint: rgbHex(0xf2f0ea),
+  lawn: rgbHex(0xb3c3a6), bay: rgbHex(0xa4a4a8), wall: rgbHex(0xe6e6e5), coping: rgbHex(0xd2d2d1), post: rgbHex(0x7f8080),
+  slab: rgbHex(0xf3f3f2), roof: rgbHex(0xe4e4e3), tank: rgbHex(0x8f9294), solar: rgbHex(0x5a626c), column: rgbHex(0xd1d0cf),
+  ceiling: rgbHex(0xe6e5e4), glassFlat: rgbHex(0xa3adb5), glassOffice: rgbHex(0xa9b5be), spandrel: rgbHex(0x7d8286),
+  mullion: rgbHex(0x6a6e72), dado: rgbHex(0xa6a5a4), clad: rgbHex(0xdadadb), rib: rgbHex(0xc7c7c8), shutter: rgbHex(0x747475),
+  metalRoof: rgbHex(0xa8a9aa), dock: rgbHex(0x969595), fire: rgbHex(0xe5484d),
+  soil: rgbHex(0xa09d98), kerb: rgbHex(0xc4c3c2), lotTop: rgbHex(0x9a9a9e), pavers: rgbHex(0xbebebc), path: rgbHex(0xcbcac7),
+  lawn2: rgbHex(0xbccab0), mulch: rgbHex(0x8e8a84), brick: rgbHex(0xb0aca8), stop: rgbHex(0xd5d4d4), bench: rgbHex(0x8a8784),
+  benchLeg: rgbHex(0x414242), yellow: rgbHex(0xe8c547), amber: rgbHex(0xe0a020), amberDeep: rgbHex(0xb87800),
+  sand: rgbHex(0xdcd9d2), tankBody: rgbHex(0xdcdcdd), play: rgbHex(0xb9b5b0),
 };
 
 function hash01(n: number) {

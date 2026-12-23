@@ -10,8 +10,8 @@
 .shelf-tile { width: 30px; height: 30px; padding: 0; justify-content: center; border: 1px solid transparent; background: transparent; border-radius: 8px; color: var(--text); }
 .shelf-tile:hover:not(:disabled) { background: var(--panel); border-color: var(--line); }
 .shelf-tile.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.shelf-tile.spark { color: var(--brand, #ff6a2b); background: var(--panel); border-color: var(--line-2); }
-.shelf-tile.spark:hover:not(:disabled) { border-color: var(--brand, #ff6a2b); }
+.shelf-tile.spark { color: var(--accent); background: var(--panel); border-color: var(--line-2); }
+.shelf-tile.spark:hover:not(:disabled) { border-color: var(--accent); }
 .tip-art-icon { display: flex; padding: 6px 18px; color: var(--text); }
 
 /* the use: an icon, a grid of them */
@@ -67,7 +67,7 @@
 .departures td small { display: block; color: var(--muted); font-size: 10.5px; margin-left: 11px; }
 .departures textarea { width: 100%; min-width: 140px; font: inherit; font-size: 11.5px; padding: 3px 6px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel); color: var(--text); resize: vertical; }
 .plot-calc dd.flag { color: var(--flag); }
-.design-state svg { vertical-align: -2px; color: var(--brand, #ff6a2b); }
+.design-state svg { vertical-align: -2px; color: var(--accent); }
 
 /* the plot inspector: uses as tiles, numbers waiting on detail */
 .use-tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; margin: 6px 0 4px; }

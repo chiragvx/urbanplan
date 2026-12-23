@@ -21,7 +21,7 @@ export class ChunkSet<L extends string> {
     readonly materials: Record<L, THREE.Material>,
     readonly getItem: (key: string) => ChunkItem | undefined,
     readonly size = 400,
-    readonly opts: Partial<Record<L, { cast?: boolean; receive?: boolean; maxDist?: number; renderOrder?: number }>> = {},
+    readonly opts: Partial<Record<L, { cast?: boolean; receive?: boolean; maxDist?: number; /** drawn only this close (m), the camera's height counted; never in the plan */ near?: number; renderOrder?: number }>> = {},
   ) {
     this.group.matrixAutoUpdate = false;
   }
@@ -59,11 +59,13 @@ export class ChunkSet<L extends string> {
     const keys = this.chunkItems.get(c);
     const have = this.meshes.get(c) ?? new Map<L, ChunkMesh>();
     this.meshes.set(c, have);
+    // (once per item: making a layer can be work)
+    const got = [...keys ?? []].map((k) => this.getItem(k)?.layers);
     for (const L of this.layers) {
       let nv = 0, ni = 0;
       const parts: Packed[] = [];
-      for (const k of keys ?? []) {
-        const p = this.getItem(k)?.layers[L];
+      for (const g of got) {
+        const p = g?.[L];
         if (!p) continue;
         parts.push(p); nv += p.pos.length / 3; ni += p.idx.length;
       }
@@ -99,6 +101,7 @@ export class ChunkSet<L extends string> {
         m.castShadow = !!o.cast;
         m.receiveShadow = o.receive ?? true;
         m.matrixAutoUpdate = false;
+        if (o.near) m.visible = false; // (until the camera is known to be close)
         if (o.renderOrder !== undefined) m.renderOrder = o.renderOrder;
         this.group.add(m);
         have.set(L, { mesh: m, layer: L, cx: s.center.x, cz: s.center.z, r: s.radius });
@@ -116,12 +119,14 @@ export class ChunkSet<L extends string> {
   }
 
   /** Per-frame distance culling (frustum culling is automatic per mesh). */
-  cull(cx: number, cz: number, slack: number) {
+  cull(cx: number, cz: number, slack: number, height = 0) {
     for (const c of this.meshes.values()) for (const [L, x] of c) {
+      const near = this.opts[L]?.near;
+      if (near) { x.mesh.visible = Math.hypot(Math.max(0, Math.hypot(x.cx - cx, x.cz - cz) - x.r), Math.max(0, height - 150)) < near; continue; }
       const max = this.opts[L]?.maxDist;
       x.mesh.visible = !max || Math.hypot(x.cx - cx, x.cz - cz) - x.r < max + slack;
     }
   }
 
-  showAll() { for (const c of this.meshes.values()) for (const x of c.values()) x.mesh.visible = true; }
+  showAll() { for (const c of this.meshes.values()) for (const [L, x] of c) x.mesh.visible = !this.opts[L]?.near; }
 }

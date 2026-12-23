@@ -43,7 +43,7 @@ const paths = (L: Lines, classes: number) => {
 
 const LEVELS = [25, 50, 100, 200, 400];
 const rgb = (c: string) => [1, 3, 5].map((s) => parseInt(c.slice(s, s + 2), 16));
-const BG = '#f2efe9';
+const BG = '#f4f4f4';
 
 /** Blur a gw × gh field in place with a box of radius r, along x then z (three of these make a Gaussian). */
 function box(a: Float32Array, t: Float32Array, gw: number, gh: number, r: number) {

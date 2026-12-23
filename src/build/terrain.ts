@@ -39,7 +39,7 @@ export function buildTerrainSkirt(hf: Heightfield): THREE.BufferGeometry {
   const gb = new GeomBuilder();
   const n = hf.n, cell = hf.cell, gx = hf.x0, gz = hf.z0, gx1 = gx + (n - 1) * cell, gz1 = gz + (n - 1) * cell, h = hf.surface;
   const bottom = -12;
-  const col = rgbHex(0x5d5340);
+  const col = rgbHex(0xbdbdbb);
   const edge = (get: (k: number) => [number, number, number]) => {
     for (let k = 0; k < n - 1; k++) {
       const [ax, ay, az] = get(k), [bx, by, bz] = get(k + 1);

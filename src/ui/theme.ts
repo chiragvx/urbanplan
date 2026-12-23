@@ -3,7 +3,7 @@
 import { effect, signal } from '@preact/signals';
 import { saveSettings, settings } from '../editor/state';
 import { setInk } from '../editor/ink';
-import { planDark } from '../scene/world';
+import { planDark } from '../render/look';
 import { ui } from './ctx';
 
 const media = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;

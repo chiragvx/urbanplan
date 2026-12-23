@@ -173,9 +173,9 @@ function RoadsTable({ d }: { d: PlaceData }) {
 function Legend({ d }: { d: PlaceData }) {
   return (
     <figcaption class="legend place-legend">
-      <span><i class="legend-swatch" style="background:#ffb27f;border:1px solid #d9531e" /> Featured roads</span>
-      <span><i class="legend-swatch" style="background:#fff;border:1px solid #a59d92" /> Other roads, drawn to width</span>
-      <span><i class="legend-swatch" style="background:#dcd5ca" /> Buildings</span>
+      <span><i class="legend-swatch" style="background:#0a0a0a;border:1px solid #0a0a0a" /> Featured roads</span>
+      <span><i class="legend-swatch" style="background:#fff;border:1px solid #a3a3a3" /> Other roads, drawn to width</span>
+      <span><i class="legend-swatch" style="background:#dedede" /> Buildings</span>
       {d.dp === 'traced' && <span><i class="legend-swatch dash" /> DP road edges</span>}
       <span><i class="legend-swatch ring" /> {d.r} m round the centre</span>
     </figcaption>

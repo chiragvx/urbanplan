@@ -17,7 +17,7 @@ import { SURVEY_LABEL, type Id, type SectionObj } from '../doc/types';
 import type { Part } from '../net/model';
 import * as bulk from './bulk';
 import { everythingInView, selectSimilar, startRoute, wholeStreet, cancelRoute, routePick } from './smartsel';
-import { boxKinds } from './state';
+import { boxKinds, modeGoal } from './state';
 
 export interface Command {
   id: string;
@@ -358,7 +358,7 @@ export const COMMANDS: Command[] = [
   },
 
   // ---- View ----
-  { id: 'view.toggle3d', label: 'Switch 2D / 3D', group: 'View', keys: 'Tab', run: (E) => E.setMode(mode.value === '2d' ? '3d' : '2d') },
+  { id: 'view.toggle3d', label: 'Switch 2D / 3D', group: 'View', keys: 'Tab', run: (E) => E.setMode(modeGoal.value === '2d' ? '3d' : '2d') },
   { id: 'view.xray', label: 'X-ray (see underground)', group: 'View', keys: 'X', run: (E) => { E.setXray(!xray.value); if (xray.value && mode.value === '2d') E.setMode('3d'); } },
   { id: 'view.dp', label: 'Development Plan sheets', group: 'View', keys: 'D', run: (E) => E.app.toggleLayer('dp') },
   { id: 'view.graphics', label: '3D graphics: simple (fast) / high', group: 'View', run: (E) => E.app.setGraphics(settings.value.graphics === 'simple' ? 'high' : 'simple') },
@@ -383,8 +383,8 @@ export const COMMANDS: Command[] = [
   { id: 'view.fit', label: 'Zoom to the whole map', group: 'View', keys: 'Shift+1', run: (E) => { const b = E.app.region?.bounds; const h = E.world.tile.half; E.zoomTo(b ?? [-h, -h, h, h]); } },
   { id: 'view.sel', label: 'Zoom to selection', group: 'View', keys: 'Shift+2', enabled: () => selection.value.length > 0, run: (E) => E.zoomToSelection() },
   { id: 'view.focus', label: 'Focus the selection', group: 'View', enabled: () => selection.value.length > 0, run: (E) => E.zoomToSelection() },
-  { id: 'view.zoomin', label: 'Zoom in', group: 'View', keys: '=', run: (E) => { E.view.zoomAt(E.view.w / 2, E.view.h / 2, 1.5); E.world.needsRender = true; } },
-  { id: 'view.zoomout', label: 'Zoom out', group: 'View', keys: '-', run: (E) => { E.view.zoomAt(E.view.w / 2, E.view.h / 2, 1 / 1.5); E.world.needsRender = true; } },
+  { id: 'view.zoomin', label: 'Zoom in', group: 'View', keys: '=', run: (E) => { if (mode.value === '3d') { E.controls.zoomBy(1 / 1.5); return; } E.view.zoomAt(E.view.w / 2, E.view.h / 2, 1.5); E.world.needsRender = true; } },
+  { id: 'view.zoomout', label: 'Zoom out', group: 'View', keys: '-', run: (E) => { if (mode.value === '3d') { E.controls.zoomBy(1.5); return; } E.view.zoomAt(E.view.w / 2, E.view.h / 2, 1 / 1.5); E.world.needsRender = true; } },
   { id: 'view.profile', label: 'Height profile panel', group: 'View', keys: 'Shift+P', run: () => { profileOpen.value = !profileOpen.value; } },
   { id: 'view.layers', label: 'Show layers', group: 'View', run: () => { leftTab.value = 'layers'; leftOpen.value = true; } },
   { id: 'view.issues', label: 'Show issues', group: 'View', keys: 'I', run: () => { leftTab.value = 'issues'; leftOpen.value = true; } },

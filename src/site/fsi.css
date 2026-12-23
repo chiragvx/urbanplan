@@ -51,7 +51,7 @@
 .fsi-figure { margin: var(--up-space-5) 0 var(--up-space-6); display: grid; gap: var(--up-space-3); }
 .fsi-map { display: grid; gap: var(--up-space-3); }
 .fsi-map-bar { display: flex; flex-wrap: wrap; gap: var(--up-space-2) var(--up-space-4); align-items: center; }
-.fsi-map-box { position: relative; width: 100%; max-height: min(72vh, 900px); min-height: 320px; margin-inline: auto; border-radius: var(--up-radius-lg); border: 1px solid var(--up-line); background: #f2efe9; overflow: hidden; }
+.fsi-map-box { position: relative; width: 100%; max-height: min(72vh, 900px); min-height: 320px; margin-inline: auto; border-radius: var(--up-radius-lg); border: 1px solid var(--up-line); background: #f4f4f4; overflow: hidden; }
 .fsi-map-box img, .fsi-map-box canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
 .fsi-map-box [hidden] { display: none; }
 .fsi-map-box canvas { touch-action: pan-y; cursor: grab; } /* one finger scrolls the page; two move and zoom the map */

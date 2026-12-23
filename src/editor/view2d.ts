@@ -45,6 +45,13 @@ export class PlanView {
     this.anim = { cx, cz, scale, t0: performance.now(), from: [this.cx, this.cz, this.scale], dur };
   }
 
+  /** Stop a move under way where it is, or (`there`) where it was going. */
+  stop(there = false) {
+    const a = this.anim;
+    this.anim = null;
+    if (a && there) { this.cx = a.cx; this.cz = a.cz; this.scale = a.scale; this.apply(); }
+  }
+
   /** Advance animation; true while moving. */
   tick(now: number): boolean {
     const a = this.anim;

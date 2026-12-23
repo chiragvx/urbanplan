@@ -8,6 +8,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
+import { themed } from './look';
 
 export type Graphics = 'simple' | 'high';
 export interface Quality { ao: boolean; bloom: boolean; shadows: boolean; clouds: boolean; scale: number }
@@ -31,7 +32,10 @@ export class Engine {
   private planPipeline: THREE.RenderPipeline | null = null;
   plan = false;
   /** plan-view background follows the UI theme */
-  planBg = 0xebe7df;
+  planBg = 0xdcdcda;
+  /** the UI theme: a pale sky, or a near-black one */
+  dark = false;
+  private minutes = 630;
   sun = new THREE.DirectionalLight(0xfff1dc, 3.2);
   hemi = new THREE.HemisphereLight(0xc4d6ec, 0x6b5f48, 1.15);
   sky: SkyMesh;
@@ -53,7 +57,8 @@ export class Engine {
   /** flat sky (simple look): haze at the horizon to blue overhead */
   private skyTop = uniform(new THREE.Color(0x5f93d6));
   private skyHorizon = uniform(new THREE.Color(0xb9c3c9));
-  private skyNode = mix(this.skyHorizon, this.skyTop, smoothstep(0.0, 0.3, positionWorldDirection.y));
+  /** below the horizon: the ground's own grey, so a hairline gap between a kerb and the terrain doesn't show the sky */
+  private skyNode = mix(mix(this.skyHorizon, this.skyTop, smoothstep(0.0, 0.3, positionWorldDirection.y)), themed(0xd2d2d0, 0x262628), smoothstep(-0.05, -0.12, positionWorldDirection.y));
 
   constructor(public canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', trackTimestamp: PERF_URL });
@@ -69,8 +74,8 @@ export class Engine {
   async init(graphics: Graphics = 'simple') {
     const r = this.renderer;
     await r.init();
-    r.toneMapping = THREE.AgXToneMapping;
-    r.toneMappingExposure = 1.05;
+    r.toneMapping = THREE.NeutralToneMapping; // keeps greys clean (AgX muddied them)
+    r.toneMappingExposure = 1;
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
 
@@ -103,6 +108,7 @@ export class Engine {
   /** Switch the look (simple / high). */
   setGraphics(g: Graphics) {
     this.graphics = g;
+    this.haze = null;
     const p = PRESETS[g], q = this.quality;
     q.ao = p.ao; q.shadows = p.shadows; q.clouds = p.clouds;
     this.maxScale = p.maxScale;
@@ -119,8 +125,9 @@ export class Engine {
 
   private applySky() {
     const on3d = !this.plan;
-    this.sky.visible = on3d && this.quality.clouds;
-    this.scene.backgroundNode = on3d && !this.quality.clouds ? this.skyNode : null;
+    const clouds = this.quality.clouds && !this.dark; // the physical sky is a daylight one
+    this.sky.visible = on3d && clouds;
+    this.scene.backgroundNode = on3d && !clouds ? this.skyNode : null;
     this.scene.background = this.plan ? new THREE.Color(this.planBg) : null;
     // never toggled off: three frees the light's shadow node when a material is built without it while other
     // objects still use it. The plan view's unlit materials never render the shadow map anyway.
@@ -129,7 +136,7 @@ export class Engine {
 
   private buildPipeline() {
     const q = this.quality;
-    const scenePass = pass(this.scene, this.camera);
+    const scenePass = pass(this.scene, this.camera, { samples: q.ao ? 0 : 4 }); // thin lines and roof edges stay whole
     this.passes = [scenePass];
     let color: any;
     if (q.ao) {
@@ -204,6 +211,7 @@ export class Engine {
 
   /** Time of day in minutes → sun, sky, light colours, haze. Returns night factor 0..1. */
   setTimeOfDay(minutes: number): number {
+    this.minutes = minutes;
     const h = minutes / 60;
     const th = (Math.PI * (h - 6)) / 12;
     const elev = Math.sin(th);
@@ -211,17 +219,17 @@ export class Engine {
     const day = THREE.MathUtils.smoothstep(elev, -0.06, 0.2);
     const golden = (1 - THREE.MathUtils.smoothstep(elev, 0.06, 0.42)) * day; // warm light near sunrise/sunset only
     this.sky.sunPosition.value.copy(this.sunDir);
-    const sunCol = new THREE.Color(0xfff1dc).lerp(new THREE.Color(0xffa860), golden);
+    const sunCol = new THREE.Color(0xfffcf8).lerp(new THREE.Color(0xffa860), golden);
     this.sun.color.copy(sunCol);
-    this.sun.intensity = 0.15 + 3.1 * day;
-    this.hemi.intensity = 0.25 + 0.95 * day;
-    this.hemi.color.set(0xc4d6ec).lerp(new THREE.Color(0x1b2338), 1 - day);
-    this.hemi.groundColor.set(0x6b5f48).lerp(new THREE.Color(0x0c0c10), 1 - day);
-    const fog = new THREE.Color(0xb9c3c9).lerp(new THREE.Color(0xd9a77f), golden * 0.6).lerp(new THREE.Color(0x0d1220), 1 - day);
-    (this.scene.fog as THREE.Fog).color.copy(fog);
+    this.sun.intensity = 0.15 + 2.35 * day;
+    this.hemi.intensity = 0.25 + 1.2 * day;
+    this.hemi.color.set(0xe6ebf2).lerp(new THREE.Color(0x1b2338), 1 - day);
+    this.hemi.groundColor.set(0xa9a8a6).lerp(new THREE.Color(0x0c0c10), 1 - day);
+    const fog = new THREE.Color(this.dark ? 0x18181a : 0xe6e8ea).lerp(new THREE.Color(this.dark ? 0x3a2c22 : 0xe6c7ac), golden * 0.6).lerp(new THREE.Color(0x0d1220), 1 - day);
+    ((this.scene.fog ?? this.savedFog) as THREE.Fog | null)?.color.copy(fog);
     this.skyHorizon.value.copy(fog);
-    this.skyTop.value.set(0x5f93d6).lerp(new THREE.Color(0x070b16), 1 - day);
-    this.renderer.toneMappingExposure = 1.05 + (1 - day) * 0.6;
+    this.skyTop.value.set(this.dark ? 0x09090b : 0xc9d4de).lerp(new THREE.Color(0x070b16), 1 - day);
+    this.renderer.toneMappingExposure = 1 + (1 - day) * 0.6;
     return 1 - day;
   }
 
@@ -265,6 +273,34 @@ export class Engine {
     this.cpuMs = performance.now() - t0;
   }
 
+  /** Change what's drawn (`swap`) and fade the old picture into the new one; `then` once it's gone. */
+  crossfade(swap: () => void, then?: () => void, ms = 160) {
+    const gl = this.canvas;
+    let still: HTMLCanvasElement | null = null;
+    try {
+      this.render(); // (the canvas can only be read in the task that drew it)
+      still = document.createElement('canvas');
+      still.width = gl.width; still.height = gl.height;
+      still.getContext('2d')!.drawImage(gl, 0, 0);
+      still.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+      gl.after(still);
+    } catch { still?.remove(); still = null; }
+    swap();
+    if (!still) { then?.(); return; }
+    const old = still;
+    // (drawn once first: the new view's first frame can take a moment)
+    requestAnimationFrame(() => requestAnimationFrame(() => { old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'forwards' }).onfinish = () => { old.remove(); then?.(); }; }));
+  }
+
+  /** Move the haze back with a camera that draws away to flatten the view. */
+  setHaze(pulled: number) {
+    const f = this.scene.fog as THREE.Fog | null;
+    if (!f) return;
+    if (this.haze?.f !== f) this.haze = { f, near: f.near, far: f.far };
+    f.near = this.haze.near + pulled; f.far = this.haze.far + pulled;
+  }
+  private haze: { f: THREE.Fog; near: number; far: number } | null = null;
+
   /** The view as an image (a fresh frame, read back before it's shown); null where the canvas can't be read. */
   snapshot(type = 'image/jpeg'): string | null {
     try { this.render(); const u = this.renderer.domElement.toDataURL(type, 0.9); return u.length > 2000 ? u : null; } catch { return null; }
@@ -288,7 +324,14 @@ export class Engine {
 
   /** Dark or light plan map (the UI theme). */
   setPlanDark(dark: boolean) {
-    this.planBg = dark ? 0x16181b : 0xebe7df;
+    this.planBg = dark ? 0x202022 : 0xdcdcda;
+    if (dark !== this.dark) {
+      this.dark = dark;
+      // the neutral curve keeps the pale model clean but crushes a dark one; the dark theme never gets near white
+      this.renderer.toneMapping = dark ? THREE.LinearToneMapping : THREE.NeutralToneMapping;
+      this.releasePipeline(); // the curve is built into it
+    }
+    this.setTimeOfDay(this.minutes);
     this.applySky();
   }
 

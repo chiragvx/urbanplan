@@ -18,17 +18,11 @@ import { change as bulkChange } from '../editor/bulk';
 import { pinSection } from '../editor/heights';
 import { PART_COLOR } from './CrossSection';
 import { registerTipArt } from './hovercard';
+import { mapStandard, setMapStandard } from './standard';
 import { ui } from './ctx';
 import './RoadPicker.css';
 
 // ---------------- the map's standard ----------------
-
-/** The street standard of the open map: set with the city, else from its region (Pune → USDG, Mumbai → SDG). */
-export function mapStandard(): StandardId {
-  const s = ui.doc?.meta.standard;
-  return rm.isStandard(s) ? s : rm.standardFor(ui.app?.tile?.city);
-}
-export function setMapStandard(s: StandardId) { ui.app.setMeta({ standard: s }); }
 
 // ---------------- icons ----------------
 

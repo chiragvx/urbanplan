@@ -1,0 +1,190 @@
+// UrbanPlan's viewer: the city in 3D and 2D for anyone, on a computer or a phone, with nothing to edit
+// (docs/plans/suite.md). Search, the two views, what's laid over the plan, share; a tap on anything opens its card.
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { cities, type CityEntry } from '../app/cities';
+import { docVersion, dpRegionsOn, hover, mode, modeGoal, selection, select, toast } from '../editor/state';
+import type { Item } from '../search/find';
+import { Dither } from '../theme/Dither';
+import { Icon } from '../ui/components';
+import { ui } from '../ui/ctx';
+import { dark, toggleTheme } from '../ui/theme';
+import { Card } from './Card';
+import { planHands } from './hands';
+import { canPick, placeAt, type Place } from './place';
+import { Dot, Pin, Search } from './Search';
+import './viewer.css';
+
+const BASE = import.meta.env.BASE_URL;
+const HINTED = 'urbanplan:phone-hint';
+/** the city last looked at: /map/ opens on it */
+export const CITY = 'urbanplan:viewer-city';
+const touch = matchMedia('(pointer: coarse)').matches;
+const typing = (e: KeyboardEvent) => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName ?? '');
+
+export function Viewer(p: { city?: string }) {
+  void docVersion.value;
+  const [hint, setHint] = useState(() => { try { return !localStorage.getItem(HINTED); } catch { return true; } });
+  const [searching, setSearching] = useState(false);
+  const [found, setFound] = useState<Item | null>(null);
+  const [place, setPlace] = useState<Place | null>(null);
+  const m = ui.doc.meta, name = new URLSearchParams(location.search).has('map') ? m.name : p.city ?? 'City';
+
+  const clear = () => { setFound(null); setPlace(null); ui.app.forget(); };
+  const pick = (it: Item) => {
+    setSearching(false); setPlace(null); setFound(it); setHint(false);
+    void ui.app.visit(it).then((s) => { if (s) setPlace({ ...s, x: it.x, z: it.z, name: it.name }); });
+  };
+  // (the outline follows what's picked, also while the view stands still)
+  useEffect(() => selection.subscribe(() => { ui.E.overlayDirty = true; }), []);
+  useEffect(() => {
+    if (!hint) return;
+    const t = setTimeout(() => { setHint(false); try { localStorage.setItem(HINTED, '1'); } catch { /* storage off */ } }, 6000);
+    return () => clearTimeout(t);
+  }, [hint]);
+  useEffect(() => {
+    const { E, app } = ui, c = app.controls;
+    E.canPick = canPick;
+    let last = { t: 0, x: 0, y: 0 };
+    const tap = (x: number, y: number) => {
+      const t = performance.now();
+      // twice: closer
+      if (t - last.t < 350 && Math.hypot(x - last.x, y - last.y) < 30) {
+        last.t = 0;
+        if (mode.value === '3d') { c.zoomAt(x, y, 0.45); return; }
+        const V = E.view, r = app.engine.canvas.getBoundingClientRect(), [wx, wz] = V.toWorld(x - r.left, y - r.top), s = Math.min(V.maxScale, V.scale * 2);
+        V.goTo(wx - (x - r.left - V.w / 2) / s, wz - (y - r.top - V.h / 2) / s, s, 250);
+        return;
+      }
+      last = { t, x, y };
+      setHint(false);
+      const at = placeAt(x, y);
+      setFound(null); app.forget();
+      if (at === 'far') { setPlace(null); toast('Zoom in to pick a road or a building', 'info'); return; }
+      setPlace(at);
+      if (at.kind !== 'ground') select([{ kind: at.kind, id: at.id }]);
+    };
+    c.onClick = (x, y) => { if (mode.value === '3d') tap(x, y); };
+    c.onHover = (x, y) => {
+      if (touch || c.flying) return;
+      const at = placeAt(x, y), h = at === 'far' || at.kind === 'ground' ? null : { kind: at.kind, id: at.id };
+      app.engine.canvas.style.cursor = h ? 'pointer' : 'grab';
+      if (h?.id !== hover.value?.id) { hover.value = h; E.overlayDirty = true; }
+    };
+    const leave = () => { if (hover.value) { hover.value = null; E.overlayDirty = true; } };
+    app.engine.canvas.addEventListener('pointerleave', leave);
+    planHands(app, tap);
+    // (the link named a plot)
+    const id = new URLSearchParams(location.search).get('plot'), o = id ? ui.doc.get<'plot'>(id) : null;
+    if (o?.kind === 'plot') { setPlace({ kind: 'plot', id: o.id, x: o.ring[0], z: o.ring[1] }); select([{ kind: 'plot', id: o.id }]); }
+  }, []);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearching(true); return; }
+      if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+      const V = ui.E.view, zoom = (f: number) => { if (mode.value === '3d') ui.app.controls.zoomBy(1 / f); else V.goTo(V.cx, V.cz, Math.min(V.maxScale, Math.max(V.minScale, V.scale * f)), 200); };
+      // (Tab swaps the views, as in the editor, unless it's moving between the buttons)
+      if (e.key === 'Tab' && !e.shiftKey && document.activeElement === document.body) { e.preventDefault(); ui.E.setMode(modeGoal.value === '2d' ? '3d' : '2d'); }
+      else if (e.key === '/') { e.preventDefault(); setSearching(true); }
+      else if (e.key === 'Escape') clear();
+      else if (e.key === '=' || e.key === '+') zoom(1.5);
+      else if (e.key === '-') zoom(1 / 1.5);
+      else if (mode.value === '2d' && e.key.startsWith('Arrow')) V.goTo(V.cx + (e.key === 'ArrowRight' ? 120 : e.key === 'ArrowLeft' ? -120 : 0) / V.scale, V.cz + (e.key === 'ArrowDown' ? 120 : e.key === 'ArrowUp' ? -120 : 0) / V.scale, V.scale, 200);
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, []);
+
+  const goal = modeGoal.value;
+  return (
+    <>
+      <div class={`pv-top ${searching ? 'finding' : ''}`}>
+        <a class="pv-chip" href={`${BASE}map/?cities`} title="All cities"><Dither field="mark" cell={2} class="mark" /><span class="clip">{name}</span></a>
+        <button class="pv-btn pv-find" aria-label="Search" onClick={() => { setHint(false); setSearching(true); }}><Icon.search size={18} /><span>Roads, buildings, places</span><kbd>Ctrl K</kbd></button>
+        <span class="spacer" />
+        <Layers />
+        <button class="pv-btn" aria-label="Share this view" title="Share this view" onClick={() => ui.app.shareView(`${name} on UrbanPlan`)}><Icon.share size={18} /></button>
+      </div>
+      <div class="pv-side">
+        {mode.value === '3d' && goal === '3d' && <button class="pv-btn" aria-label="Turn to north" title="Turn to north" onClick={() => ui.app.controls.faceNorth()}>N</button>}
+        <div class="pv-views" role="group" aria-label="View">
+          {(['2d', '3d'] as const).map((k) => <button key={k} class={goal === k ? 'on' : ''} aria-pressed={goal === k} onClick={() => ui.E.setMode(k)}>{k.toUpperCase()}</button>)}
+        </div>
+      </div>
+      {found && <Pin it={found} close={clear} />}
+      {place?.kind === 'ground' && <Dot x={place.x} z={place.z} />}
+      {place && <Card at={place} close={clear} />}
+      {searching && <Search close={() => setSearching(false)} pick={pick} />}
+      {hint && !place && <p class="pv-hint" role="status">{touch ? 'Drag to move · pinch to zoom and turn · two fingers up or down to tilt · tap for details' : 'Drag to move · right-drag to turn · scroll to zoom · click anything for details'}</p>}
+      <Credits />
+    </>
+  );
+}
+
+/** Where the picture comes from. */
+function Credits() {
+  const sat = mode.value === '2d' ? ui.doc.get<'layer'>('satellite') : null;
+  const over = !!sat?.visible && !!sat.source;
+  return <p class={`pv-credits ${over ? 'over' : ''}`}>© OpenStreetMap contributors{over ? ` · ${sat!.source}` : ''}</p>;
+}
+
+const OVER = [
+  { id: 'none', label: 'Map only' },
+  { id: 'satellite', label: 'Satellite' },
+  { id: 'zones', label: 'DP zones and reservations', dp: true },
+  { id: 'dp', label: 'DP sheets', dp: true },
+];
+
+/** What's laid over the plan, one at a time, and the theme. */
+function Layers() {
+  void docVersion.value;
+  const [open, setOpen] = useState(false), [dp, setDp] = useState(false);
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    void fetch(`${ui.app.basePath}dp/index.json`).then((r) => r.json()).then(() => setDp(true), () => setDp(false));
+    const out = (e: Event) => { if (!el.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    addEventListener('pointerdown', out, true); addEventListener('keydown', esc, true);
+    return () => { removeEventListener('pointerdown', out, true); removeEventListener('keydown', esc, true); };
+  }, [open]);
+  const vis = (id: string) => !!ui.doc.get<'layer'>(id)?.visible;
+  const now = dpRegionsOn.value ? 'zones' : vis('dp') ? 'dp' : vis('satellite') ? 'satellite' : 'none';
+  const set = (id: string) => {
+    for (const k of ['dp', 'satellite']) if (vis(k) !== (k === id)) ui.app.toggleLayer(k);
+    dpRegionsOn.value = id === 'zones';
+    if (id === 'zones') ui.E.dpr.load();
+    ui.E.overlayDirty = true;
+    // (they lie on the plan)
+    if (id !== 'none') ui.E.setMode('2d');
+  };
+  return (
+    <div class="pv-layers" ref={el}>
+      <button class={`pv-btn ${now !== 'none' ? 'on' : ''}`} aria-label="Layers and theme" title="Layers and theme" aria-expanded={open} onClick={() => setOpen(!open)}><Icon.layers size={18} /></button>
+      {open && (
+        <div class="pv-menu">
+          <fieldset>
+            <legend>On the 2D map</legend>
+            {OVER.filter((o) => !o.dp || dp).map((o) => <label key={o.id}><input type="radio" name="over" checked={now === o.id} onChange={() => set(o.id)} />{o.label}</label>)}
+          </fieldset>
+          <button onClick={toggleTheme}>{dark.value ? <Icon.sun size={16} /> : <Icon.moon size={16} />}{dark.value ? 'Light theme' : 'Dark theme'}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** No city picked yet: which one to look round. */
+export function Cities() {
+  const [list, setList] = useState<CityEntry[] | null>(null);
+  useEffect(() => { void cities().then(setList); }, []);
+  return (
+    <main class="pv-home">
+      <a class="logo" href={BASE}><Dither field="mark" cell={2} class="mark" />UrbanPlan</a>
+      <h1>See your city in 2D and 3D</h1>
+      <p class="muted">Search for a road, a building or a place, and tap it to see what it is.</p>
+      {list === null ? <p class="muted">Loading…</p> : !list.length ? <p class="muted">The cities couldn’t be loaded. Check your connection and reload.</p>
+        : list.map((c) => <a key={c.id} class="pv-city" href={`${BASE}map/?region=${encodeURIComponent(c.id)}`}><b>{c.name}</b><span class="muted">{c.state}</span></a>)}
+      <a class="pv-link" href={`${BASE}dashboard/`}>Your projects</a>
+    </main>
+  );
+}

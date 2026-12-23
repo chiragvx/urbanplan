@@ -177,10 +177,10 @@ const toF = (F: Frame, P: number[]) => { const o: number[] = []; for (let i = 0;
 function furniture(F: Frame): string {
   const km = [1, 2, 5, 10].reduce((p, q) => (Math.abs(q * 1000 * F.k - F.W / 6) < Math.abs(p * 1000 * F.k - F.W / 6) ? q : p));
   const bw = Math.round(km * 1000 * F.k), bx = 24, by = F.H - 26;
-  return `<g font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" fill="#2b2723">`
+  return `<g font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16" fill="#0a0a0a">`
     + `<rect x="${bx - 8}" y="${by - 24}" width="${bw + 70}" height="40" rx="6" fill="#fff" fill-opacity="0.85"/>`
-    + `<path d="M${bx} ${by - 6}v8h${bw}v-8" fill="none" stroke="#2b2723" stroke-width="2"/><text x="${bx + bw + 8}" y="${by + 2}">${km} km</text>`
-    + `<path d="M${F.W - 34} 54l11-30 11 30-11-8z" fill="#2b2723"/><text x="${F.W - 23}" y="74" text-anchor="middle" font-size="15">N</text></g>`;
+    + `<path d="M${bx} ${by - 6}v8h${bw}v-8" fill="none" stroke="#0a0a0a" stroke-width="2"/><text x="${bx + bw + 8}" y="${by + 2}">${km} km</text>`
+    + `<path d="M${F.W - 34} 54l11-30 11 30-11-8z" fill="#0a0a0a"/><text x="${F.W - 23}" y="74" text-anchor="middle" font-size="15">N</text></g>`;
 }
 
 /** Place-page dots, labelled where there's room (greedy, the given order first). */
@@ -191,7 +191,7 @@ function markers(F: Frame, R: Region, city: string, opt: { label?: (p: PlaceData
   const placed: { x: number; z: number; w: number }[] = [];
   const order = [...pts].sort((a, b) => Number(opt.label?.(b.p) ?? 0) - Number(opt.label?.(a.p) ?? 0));
   for (const q of order) {
-    dots += `<circle cx="${q.x.toFixed(1)}" cy="${q.z.toFixed(1)}" r="4.5" fill="${opt.fill?.(q.p) ?? '#1d1a17'}" stroke="#fff" stroke-width="1.5"/>`;
+    dots += `<circle cx="${q.x.toFixed(1)}" cy="${q.z.toFixed(1)}" r="4.5" fill="${opt.fill?.(q.p) ?? '#0a0a0a'}" stroke="#fff" stroke-width="1.5"/>`;
     const name = q.p.name.replace(/ \(.*\)$/, '');
     const w = name.length * 7.4 + 8, right = q.x + 8 + w < F.W - 10;
     const lx = right ? q.x + 8 : q.x - 8 - w;
@@ -199,11 +199,11 @@ function markers(F: Frame, R: Region, city: string, opt: { label?: (p: PlaceData
     placed.push({ x: lx + w / 2, z: q.z, w });
     labels += `<text x="${(right ? q.x + 9 : q.x - 9).toFixed(0)}" y="${(q.z + 5).toFixed(0)}"${right ? '' : ' text-anchor="end"'}>${name.replace(/&/g, '&amp;')}</text>`;
   }
-  return `<g>${dots}</g><g font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1d1a17" stroke="#fff" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${labels}</g>`;
+  return `<g>${dots}</g><g font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#0a0a0a" stroke="#fff" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${labels}</g>`;
 }
 
 const svgDoc = (F: Frame, title: string, inner: string) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${F.W} ${F.H}" role="img"><title>${title.replace(/&/g, '&amp;')}</title><rect width="${F.W}" height="${F.H}" fill="#f2efe9"/>${inner}</svg>`;
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${F.W} ${F.H}" role="img"><title>${title.replace(/&/g, '&amp;')}</title><rect width="${F.W}" height="${F.H}" fill="#f4f4f4"/>${inner}</svg>`;
 
 /**
  * Polylines joined end to end where they meet (a road is many short sections; one long line per run of them makes a
@@ -249,8 +249,8 @@ function citySvg(F: Frame, R: Region, city: string, secs: S[], label: string): s
   const major = roadPaths(F, secs, (q) => rank(q.s) <= 2, TOL);
   return svgDoc(F, `${label}: the main road network in UrbanPlan's base map`, scaled(
     `<g fill="none" stroke-linecap="round" stroke-linejoin="round">`
-    + `<path d="${minor}" stroke="#9e958a" stroke-width="2.2"/>`
-    + `<path d="${major}" stroke="#ff6a2b" stroke-width="4"/></g>`) + markers(F, R, city) + furniture(F));
+    + `<path d="${minor}" stroke="#a3a3a3" stroke-width="2.2"/>`
+    + `<path d="${major}" stroke="#0a0a0a" stroke-width="4"/></g>`) + markers(F, R, city) + furniture(F));
 }
 
 /** Main roads coloured by width class. */
@@ -428,7 +428,7 @@ function dpSvg(F: Frame, R: Region, secs: S[], tiles: { x0: number; z0: number; 
   const traced = roadPaths(F, secs, (q) => !!q.s.reserve && !q.s.tunnel, 1.4);
   return svgDoc(F, "Pune: where UrbanPlan has the Development Plan sheets, and where it has traced the DP road widths", scaled(
     `<path d="${sheet}" fill="#4f7cc9" fill-opacity="0.16" stroke="none"/>`
-    + `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${net}" stroke="#a69d91" stroke-width="1.6"/>`
+    + `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${net}" stroke="#a3a3a3" stroke-width="1.6"/>`
     + `<path d="${traced}" stroke="#c0262d" stroke-width="3.2"/></g>`)
     + markers(F, R, 'pune', { label: (p) => p.dp !== 'none', fill: (p) => (p.dp === 'traced' ? '#c0262d' : p.dp === 'sheets' ? '#2f5fb3' : '#8a8178') }) + furniture(F));
 }
@@ -492,7 +492,7 @@ function geojson(R: Region, secs: S[], city: string, baked: string): { text: str
 
 // ---------------- icons ----------------
 
-const MARK = (rx = 7) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="${rx}" fill="#0c0c0d"/><path d="M9 26L14 6M23 26L18 6" stroke="#ff6a2b" stroke-width="3" stroke-linecap="round"/><path d="M16 8v3M16 15v3M16 22v3" stroke="#fff" stroke-width="2"/></svg>`;
+const MARK = (rx = 7) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="${rx}" fill="#0a0a0a"/><path d="M9 26L14 6M23 26L18 6" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M16 8v3M16 15v3M16 22v3" stroke="#fff" stroke-width="2"/></svg>`;
 function icons() {
   fs.writeFileSync('public/favicon.svg', MARK() + '\n');
   // touch icons: square, no rounding (the platform rounds them)

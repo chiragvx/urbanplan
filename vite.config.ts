@@ -71,11 +71,11 @@ function mapsPlugin(): Plugin {
  *  that builds it, with the base path if there is one, no trailing slash. */
 // (SITE_URL_FALLBACK is in src/site/brand.ts, with the site's name)
 
-/** The HTML entries: the landing page, the editor at /app/, and the template every other page of the website is
+/** The HTML entries: the landing page, the viewer at /map/, the editor at /app/, Pro at /pro/, and the template every other page of the website is
  *  built from (src/site/routes.ts lists them). */
-const ENTRIES: Record<string, string> = { index: 'index.html', app: 'app/index.html', pro: 'pro/index.html', dashboard: 'dashboard/index.html', page: 'src/site/page.html' };
+const ENTRIES: Record<string, string> = { index: 'index.html', app: 'app/index.html', map: 'map/index.html', pro: 'pro/index.html', dashboard: 'dashboard/index.html', page: 'src/site/page.html' };
 /** routes with an HTML entry of their own */
-const OWN: Record<string, string> = { '': 'index.html', 'app/': 'app/index.html', 'pro/': 'pro/index.html' };
+const OWN: Record<string, string> = { '': 'index.html', 'app/': 'app/index.html', 'map/': 'map/index.html', 'pro/': 'pro/index.html' };
 const TEMPLATE = 'src/site/page.html';
 
 type Prerender = typeof import('./src/site/prerender');

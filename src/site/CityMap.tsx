@@ -114,11 +114,11 @@ export function MapPage({ city }: { city: City }) {
           </p>
           <div class="place-grid">
             <figure class="place-map city-map">
-              <img src={href(M.svg.map)} width={M.svg.w} height={M.svg.h} fetchpriority="high" alt={`Map of ${label}'s main roads, highways and arterials in orange, with the ${PLACES.filter((p) => p.city === city).length} places that have their own page marked`} />
+              <img src={href(M.svg.map)} width={M.svg.w} height={M.svg.h} fetchpriority="high" alt={`Map of ${label}'s main roads, highways and arterials in black, with the ${PLACES.filter((p) => p.city === city).length} places that have their own page marked`} />
               <figcaption class="legend place-legend">
-                <span><i class="legend-swatch" style="background:#ff6a2b" /> Highways and arterials</span>
-                <span><i class="legend-swatch" style="background:#9e958a" /> Sub-arterials and collectors</span>
-                <span><i class="legend-swatch round" style="background:#1d1a17" /> Place pages</span>
+                <span><i class="legend-swatch" style="background:#0a0a0a" /> Highways and arterials</span>
+                <span><i class="legend-swatch" style="background:#a3a3a3" /> Sub-arterials and collectors</span>
+                <span><i class="legend-swatch round" style="background:#0a0a0a" /> Place pages</span>
               </figcaption>
             </figure>
             <aside class="place-side">
@@ -140,7 +140,7 @@ export function MapPage({ city }: { city: City }) {
 
           {city === 'pune' && (
             <figure class="shot">
-              <img src={href('site/city-3d.webp')} width={1600} height={900} loading="lazy" alt="The base map of Pune in 3D by the Mula-Mutha river near Koregaon Park: buildings, the road network and the metro viaduct." />
+              <img src={href('site/city-3d.webp')} width={1280} height={720} loading="lazy" alt="The base map of Pune in 3D by the Mula-Mutha river near Koregaon Park: buildings, the road network and the metro viaduct." />
               <figcaption class="small muted">The same map in 3D, by the Mula-Mutha near Koregaon Park.</figcaption>
             </figure>
           )}

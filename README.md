@@ -26,6 +26,7 @@ The site is static pages around the editor, all built and prerendered by `npm ru
 | Path | What |
 |---|---|
 | `/` | landing page (`index.html`); old editor links (`/?map=…`, `/?region=…`) forward to `/app/` |
+| `/map/` | the viewer: the city in 2D and 3D, nothing to edit (`map/index.html`, `src/viewer/`); what a phone gets for `/app/` too. Plan: [docs/plans/suite.md](docs/plans/suite.md) |
 | `/app/` | the editor (`app/index.html`, `src/main.ts`) |
 | `/pricing/`, `/terms/`, `/privacy/` | pricing and the beta's terms and privacy notice |
 | `/guides/`, `/guides/<slug>/` | guides: FSI, setbacks, TDR, DP roads … (`src/site/Guide.tsx`, words in `src/site/guides/data.ts`) |
@@ -88,6 +89,10 @@ stored session; other pages show the account chip from what Supabase stored (`pe
 The landing page loads about 22 kB of JS (gzipped; it was about 108 kB). The landing video's poster is preloaded
 with high priority and the video itself is `preload="metadata"`. Fonts still come from Google Fonts (Geist):
 self-hosting them would need `@fontsource/geist` added as a dependency.
+
+**Search data.** `npm run bake:search` (`tools/search/bake-search.ts`, after `bake:region`) writes each city's
+names and places to `public/regions/<city>/search.json.gz`, stamped with the bake it came from; the viewer's search
+reads it. Localities and stations come from `node tools/search/names.mjs` (the regional .osm.pbf).
 
 **City map data.** `npm run bake:maps` (`tools/maps/bake-maps.ts`, after `bake:region` and `bake:places`) reads
 each baked region and writes `src/site/maps/generated/maps.json` (the numbers on the map pages: lengths by class and
@@ -525,6 +530,8 @@ src/doc/      City Document: types, base (bake → sections / junctions / roads 
 src/editor/   editor controller + tools, plan view, hit index, overlay, commands (menus / palette / shortcuts)
 src/scene/    World (road chunks per edit, lazy terrain / buildings / trees / rail / pipes), reference imagery
 src/ui/       Preact panels: map corners, bottom bar, tool panel, layers / roads / issues / review, inspector, cross-section, dialogs, theme
+src/viewer/   the viewer (/map/): search, 2D / 3D, layers, the card for what's tapped
+src/suite/    what the products share: links that keep the place, plots going to Pro and back
 src/app/      boot, files (autosave, repo, publish, fork), review queue, frame loop
 tools/map-cli.ts  maps from the command line
 ```

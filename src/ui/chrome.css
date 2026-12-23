@@ -3,10 +3,22 @@
 .bar3 .bar-l, .bar3 .bar-r { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .bar3 .bar-r { justify-content: flex-end; }
 .bar3 .bar-r .bb-tools { margin-left: 0; }
-/* the plot sandbox: the one coloured button, the way into Site Studio */
-.bb-plot { flex: none; width: 52px; height: 42px; padding: 0; margin-left: 4px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 99px; background: var(--brand); color: #fff; box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--brand) 60%, transparent); }
-.bb-plot:hover:not(:disabled) { filter: brightness(1.06); }
-.bb-plot.on { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* the plot sandbox: the bar's one solid button, the way into Site Studio */
+.bb-plot { flex: none; width: 52px; height: 42px; padding: 0; margin-left: 4px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 10px; background: var(--accent); color: var(--on-accent); }
+.bb-plot:hover:not(:disabled) { background: var(--accent-hover); }
+.bb-plot.on { outline: 2px solid var(--accent); outline-offset: 2px; }
 .bb-plot:disabled { opacity: .45; }
 @media (max-width: 1360px) { .bb-plot { width: 46px; height: 38px; } }
-@media (max-width: 900px) { .dock .bar.bar3 { display: flex; } }
+/* too narrow to keep the categories centred: one row, the map's name gives way first and the rest scrolls */
+@media (max-width: 1360px) {
+  .dock .bar.bar3 { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .bar3 .bar-l { flex: 1 1 0; min-width: 210px; }
+  .bar3 .bb-cats, .bar3 .bar-r { flex: none; }
+  .bar3 .bb-tools { padding: 0 4px; margin: 0; }
+}
+@media (max-width: 1100px) {
+  .bar3 .bb-btn, .bar3 .bb-cat, .bar3 .bb-menu .menu-btn { width: 34px; height: 36px; }
+  .bb-plot { width: 40px; height: 36px; }
+  .bb-mode { margin: 0 2px; }
+}
+@media (max-width: 720px) { .bar3 .bar-l { flex: none; min-width: 0; } }

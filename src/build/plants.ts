@@ -4,7 +4,7 @@
 // the instance colour tints them.
 import * as THREE from 'three';
 
-const BARK = 0x6b5440, PALM_BARK = 0x8a7660;
+const BARK = 0x686059, PALM_BARK = 0x89827a;
 
 function paint(g: THREE.BufferGeometry, hex: number) {
   const c = new THREE.Color(hex), n = g.attributes.position.count, col = new Float32Array(n * 3);
@@ -118,9 +118,9 @@ export function plantGeometries(near: boolean): THREE.BufferGeometry[] {
 
 /** their leaf colours, picked from by each plant's tint */
 export const PLANT_GREENS: number[][] = [
-  [0x5b8a3c, 0x4f7f34, 0x679447, 0x557f38],
-  [0x3f6d2c, 0x4a7a31, 0x36632a, 0x547f36],
-  [0x6f9a45, 0x7aa24c, 0x65913f],
-  [0x2f5a25, 0x376628, 0x2c5322],
-  [0x4a7d33, 0x5a8c3a, 0x8a5a8a, 0xc0607a, 0xd9a43a, 0x4f8536],
+  [0x899d7c, 0x7e9272, 0x94a787, 0x819375],
+  [0x6d8165, 0x798d6e, 0x64775f, 0x819374],
+  [0x9bad89, 0xa5b591, 0x92a482],
+  [0x5c6e58, 0x667a60, 0x586854],
+  [0x7a9071, 0x899e7c, 0x927e92, 0xb18994, 0xd8c296, 0x809776],
 ];

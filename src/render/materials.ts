@@ -1,7 +1,8 @@
 // Procedural textures (canvas) + node materials. No external art needed.
 import * as THREE from 'three/webgpu';
-import { texture, uv, positionWorld, mix, float, vec2, vec3, uniform, normalWorld, smoothstep, time, vertexColor } from 'three/tsl';
-import { FACADE_STYLES, type FacadeStyle } from '../build/buildings';
+import { texture, uv, positionWorld, mix, float, vec2, vec3, uniform, normalWorld, smoothstep, time, vertexColor, fract, fwidth, abs, step, positionLocal, distance } from 'three/tsl';
+import { FACADE_STYLES, FLOOR, type FacadeStyle } from '../build/buildings';
+import { DARK, dimmed, groundColor, themed, waterColor } from './look';
 
 /**
  * The world square the land-use texture covers: x0, z0 (west / north edge), size. A uniform, so a region's window can
@@ -10,6 +11,10 @@ import { FACADE_STYLES, type FacadeStyle } from '../build/buildings';
 export const landuseRect = uniform(new THREE.Vector3(-2500, -2500, 5000));
 /** Land-use texture coordinates of a terrain fragment (from its world position). */
 export const landuseUV = () => vec2(positionWorld.x.sub(landuseRect.x).div(landuseRect.z), float(1).sub(positionWorld.z.sub(landuseRect.y).div(landuseRect.z)));
+
+/** Where the 3D camera is, and how far off (m) roof details start to go and are gone. */
+export const detailEye = uniform(new THREE.Vector3());
+export const detailRange = uniform(new THREE.Vector2(160, 300));
 
 function canvasTex(size: number, draw: (ctx: CanvasRenderingContext2D, s: number) => void, srgb = true): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -49,38 +54,6 @@ function noiseTex(size: number, scale: number, seed: number) {
   }, false);
 }
 
-function asphaltTex() {
-  return canvasTex(512, (ctx, s) => {
-    const r = rand(5);
-    ctx.fillStyle = '#7c7c7c';
-    ctx.fillRect(0, 0, s, s);
-    for (let i = 0; i < 26000; i++) {
-      const v = 90 + Math.floor(r() * 90);
-      ctx.fillStyle = `rgb(${v},${v},${v})`;
-      ctx.fillRect(r() * s, r() * s, 1 + r() * 1.5, 1 + r() * 1.5);
-    }
-    // patches & tyre-polish streaks
-    for (let i = 0; i < 18; i++) {
-      ctx.fillStyle = `rgba(${r() < 0.5 ? 60 : 150},${r() < 0.5 ? 60 : 150},${r() < 0.5 ? 60 : 150},0.12)`;
-      ctx.beginPath(); ctx.ellipse(r() * s, r() * s, 20 + r() * 70, 10 + r() * 40, r() * 3, 0, Math.PI * 2); ctx.fill();
-    }
-  });
-}
-
-function pavingTex() {
-  return canvasTex(256, (ctx, s) => {
-    const r = rand(9);
-    ctx.fillStyle = '#c9c2b6';
-    ctx.fillRect(0, 0, s, s);
-    const t = s / 8;
-    for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
-      const v = 175 + Math.floor(r() * 40);
-      ctx.fillStyle = `rgb(${v},${v - 6},${v - 14})`;
-      ctx.fillRect(i * t + 1, j * t + 1, t - 2, t - 2);
-    }
-  });
-}
-
 export interface Materials {
   terrain: THREE.MeshLambertNodeMaterial;
   asphalt: THREE.MeshLambertNodeMaterial;
@@ -89,6 +62,7 @@ export interface Materials {
   concrete: THREE.MeshLambertNodeMaterial;
   water: THREE.MeshStandardNodeMaterial;
   roofs: THREE.MeshLambertNodeMaterial;
+  roofDetail: THREE.MeshLambertNodeMaterial;
   facades: Record<FacadeStyle, THREE.MeshLambertNodeMaterial>;
   trees: THREE.MeshLambertNodeMaterial;
   steel: THREE.MeshStandardNodeMaterial;
@@ -101,51 +75,62 @@ export function createMaterials(landuse: THREE.Texture): Materials {
   const grain = noiseTex(256, 8, 3);
   const grainFine = noiseTex(256, 32, 4);
 
-  // Terrain: land-use colour × two octaves of world-space grain, browner on slopes
+  // Terrain: neutral ground, soft green and water, with a trace of grain close up; a little darker on steep slopes
   const terrain = new THREE.MeshLambertNodeMaterial({ });
   const wxz = positionWorld.xz;
-  const g1 = texture(grain, wxz.mul(0.012)).r;
   const g2 = texture(grainFine, wxz.mul(0.09)).r;
-  const base = texture(landuse, landuseUV()).rgb;
   const slope = smoothstep(0.82, 0.55, normalWorld.y);
-  terrain.colorNode = mix(base, vec3(0.42, 0.36, 0.28), slope).mul(g1.mul(0.5).add(0.75)).mul(g2.mul(0.35).add(0.83));
+  terrain.colorNode = groundColor(texture(landuse, landuseUV()).rgb).mul(g2.mul(0.08).add(0.95)).mul(slope.mul(-0.18).add(1));
 
-  const asphaltT = asphaltTex();
+  // Roads: flat greys (their colours are in net/generate.ts)
   const asphalt = new THREE.MeshLambertNodeMaterial({ });
-  asphalt.colorNode = vertexColor().rgb.mul(texture(asphaltT, uv()).rgb.mul(1.35));
+  asphalt.colorNode = dimmed(vertexColor().rgb, DARK.asphalt).mul(g2.mul(0.06).add(0.97));
   asphalt.polygonOffset = true; asphalt.polygonOffsetFactor = -1; asphalt.polygonOffsetUnits = -1;
 
-  const pavingT = pavingTex();
   const paving = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
-  paving.colorNode = vertexColor().rgb.mul(texture(pavingT, uv().mul(1.6)).rgb.mul(1.12));
+  paving.colorNode = dimmed(vertexColor().rgb, DARK.paving);
 
   const markings = new THREE.MeshLambertNodeMaterial({ });
-  markings.colorNode = vertexColor().rgb;
+  markings.colorNode = dimmed(vertexColor().rgb, DARK.markings);
   markings.polygonOffset = true; markings.polygonOffsetFactor = -4; markings.polygonOffsetUnits = -4;
 
   const concrete = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
-  concrete.colorNode = vertexColor().rgb.mul(texture(grain, positionWorld.xz.add(positionWorld.y).mul(0.08)).r.mul(0.25).add(0.88));
+  concrete.colorNode = dimmed(vertexColor().rgb, DARK.concrete);
 
-  const water = new THREE.MeshStandardNodeMaterial({ roughness: 0.06, metalness: 0.1 });
+  const water = new THREE.MeshStandardNodeMaterial({ roughness: 0.35, metalness: 0 });
   const wv = texture(grain, wxz.mul(0.02).add(vec3(time.mul(0.004), time.mul(0.003), 0).xy)).r;
-  water.colorNode = mix(vec3(0.07, 0.2, 0.22), vec3(0.16, 0.33, 0.33), wv);
-  water.roughnessNode = float(0.05).add(wv.mul(0.12));
+  water.colorNode = waterColor().mul(wv.mul(0.12).add(0.93));
 
+  // Buildings (walls and roofs share this material). Walls: a fine line at every floor, faded out before it gets
+  // thinner than a pixel, and a soft shade where they meet the ground. `uv.y` counts floors on a wall (see buildings.ts)
   const roofs = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
-  roofs.colorNode = vertexColor().rgb.mul(texture(grain, wxz.mul(0.15)).r.mul(0.3).add(0.85));
+  const wall = smoothstep(0.5, 0.2, abs(normalWorld.y));
+  const floors = uv().y.mul(4), fw = fwidth(floors);
+  const edge = abs(fract(floors.sub(0.5)).sub(0.5));
+  const line = smoothstep(fw.mul(1.2).add(0.03), float(0.02), edge).mul(smoothstep(0.32, 0.08, fw)).mul(step(0.5, floors));
+  const foot = smoothstep(0, 2.2, floors.mul(FLOOR / 3)).mul(0.14).add(0.86);
+  roofs.colorNode = dimmed(vertexColor().rgb, DARK.building).mul(mix(float(1), foot.mul(line.mul(-0.13).add(1)), wall));
+
+  // Parapets, stair rooms, tanks: they sink into the roof as you draw away, so a building ends as its plain shape
+  // without anything popping (`uv.x`: height above the roof). The eye is a uniform: the shadow pass has its own camera
+  const roofDetail = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
+  const gone = smoothstep(detailRange.x, detailRange.y, distance(positionLocal, detailEye));
+  roofDetail.positionNode = positionLocal.sub(vec3(0, uv().x.add(0.06).mul(gone), 0));
+  roofDetail.colorNode = dimmed(vertexColor().rgb, DARK.building);
 
   const facades = {} as Record<FacadeStyle, THREE.MeshLambertNodeMaterial>;
   for (const s of FACADE_STYLES) {
     // plain colours — no facade textures
     const m = new THREE.MeshLambertNodeMaterial();
-    m.colorNode = vertexColor().rgb;
+    m.colorNode = dimmed(vertexColor().rgb, DARK.building);
     facades[s] = m;
   }
 
   const trees = new THREE.MeshLambertNodeMaterial({ vertexColors: true });
-  const steel = new THREE.MeshStandardNodeMaterial({ color: 0x8d9296, roughness: 0.35, metalness: 0.8 });
+  trees.colorNode = dimmed(vec3(1), DARK.tree);
+  const steel = new THREE.MeshStandardNodeMaterial({ color: 0xa4a6a8, roughness: 0.5, metalness: 0.4 });
   const skirt = new THREE.MeshLambertNodeMaterial({ });
-  skirt.colorNode = vertexColor().rgb;
+  skirt.colorNode = themed(0xc4c4c2, 0x1a1a1c);
 
-  return { terrain, asphalt, paving, markings, concrete, water, roofs, facades, trees, steel, skirt, night };
+  return { terrain, asphalt, paving, markings, concrete, water, roofs, roofDetail, facades, trees, steel, skirt, night };
 }

@@ -133,6 +133,15 @@ const STATIC: Route[] = [
     },
   },
   {
+    // the viewer: out of search until it has words of its own (docs/plans/suite.md)
+    path: 'map/', priority: 0, updated: SITE_UPDATED,
+    head: {
+      title: 'Pune and Mumbai in 2D and 3D',
+      description: 'Look round Pune and Mumbai in 2D and 3D: search for a road, building or place, and tap it to see what it is.',
+      image: IMG.city, imageAlt: ALT.city, noindex: true,
+    },
+  },
+  {
     // the full planning workspace (beta): out of search until it's ready
     path: 'pro/', priority: 0, updated: SITE_UPDATED,
     head: { title: 'Pro: plan a whole project', description: `${SITE_NAME} Pro: set up a plot, pick a builder design system, and get the scheme in 3D with its windows, doors, schedule, checks and returns.`, noindex: true },

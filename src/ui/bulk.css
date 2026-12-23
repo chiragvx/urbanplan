@@ -13,7 +13,7 @@
 .pv-flag { color: #a35f00; background: var(--warn-soft); border: 1px solid var(--warn-line); border-radius: 999px; padding: 1px 8px; font-weight: 600; }
 .pv-btns { display: flex; gap: 6px; flex: none; }
 .pv-btns button { border-radius: 8px; padding: 6px 12px; font-weight: 600; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); cursor: pointer; }
-.pv-btns .pv-apply { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pv-btns .pv-apply { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .pv-btns .pv-apply:hover { background: var(--accent-hover); }
 .pv-btns button:disabled { opacity: 0.5; cursor: default; }
 
@@ -45,7 +45,7 @@
 .mp-ico.mixed { border-style: dashed; border-color: var(--accent); color: var(--accent); }
 .mp-ico.danger { color: var(--danger); }
 .mp-ico:disabled { opacity: 0.45; cursor: default; }
-.mp-ico .mp-count { position: absolute; right: -4px; top: -5px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center; }
+.mp-ico .mp-count { position: absolute; right: -4px; top: -5px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 9.5px; font-weight: 700; line-height: 15px; text-align: center; }
 .mp-ico .mp-dot { position: absolute; right: 2px; top: 2px; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
 .mp-shared { border-top: 1px solid var(--line); padding-top: 8px; }
 .mp-ro { font-size: 11.5px; color: var(--muted); background: var(--panel-2); border-radius: 8px; padding: 6px 8px; }

@@ -14,12 +14,14 @@ import { RoadRaster } from '../geo/roadraster';
 const LIFT = 0.06, KERB = 0.15, SLAB = 1.3;
 
 const COL = {
-  asphalt: rgbHex(0x4b4d51), asphaltMajor: rgbHex(0x45474b), junction: rgbHex(0x484a4e), dirt: rgbHex(0x8a7558),
-  sidewalk: rgbHex(0xbdb4a4), kerb: rgbHex(0x9d9a93), median: rgbHex(0x8f8c84), island: rgbHex(0x6f9446),
-  bus: rgbHex(0x7a4a44), cycle: rgbHex(0x4f6f52), parking: rgbHex(0x55585d),
-  white: rgbHex(0xe9e9e4), yellow: rgbHex(0xe2bd3f),
-  apron: rgbHex(0xb9ad97), signBlue: rgbHex(0x1f5fbf),
-  pole: rgbHex(0x5d6168), head: rgbHex(0x23262a), red: rgbHex(0xff3b30), green: rgbHex(0x34e07a), lampOff: rgbHex(0x3a3d42), concrete: rgbHex(0xa8a49b), concreteDark: rgbHex(0x8e8a82), path: rgbHex(0xb3a88f),
+  // neutral greys (src/render/look.ts dims them for the dark theme); bus and cycle lanes keep a trace of their colour.
+  // One grey for a road and its junctions, so the network reads as one surface
+  asphalt: rgbHex(0x9c9da0), asphaltMajor: rgbHex(0x98999c), junction: rgbHex(0x98999c), dirt: rgbHex(0xc6c3bd),
+  sidewalk: rgbHex(0xcfcfcd), kerb: rgbHex(0xb9b9b7), median: rgbHex(0xc6c6c4), island: rgbHex(0xb9c6b0),
+  bus: rgbHex(0xa8908c), cycle: rgbHex(0x93a596), parking: rgbHex(0xa6a7aa),
+  white: rgbHex(0xffffff), yellow: rgbHex(0xf4ecd2),
+  apron: rgbHex(0xcacac8), signBlue: rgbHex(0x1f5fbf),
+  pole: rgbHex(0x5d6168), head: rgbHex(0x23262a), red: rgbHex(0xff3b30), green: rgbHex(0x34e07a), lampOff: rgbHex(0x3a3d42), concrete: rgbHex(0xcbcbc9), concreteDark: rgbHex(0xa9a9a7), path: rgbHex(0xcdccc8),
 };
 
 // ---------------- sampling helpers ----------------
@@ -1035,7 +1037,8 @@ export class RoadMesher {
     }
     // no lane changing on the last 30 m before a signalised junction or one on a main road (IRC:35 solid lane lines)
     const solidAt = (id: string) => { const n = this.nodes.get(id); return this.kinds.get(id) === 'junction' && (this.ends.get(id)?.length ?? 0) >= 3 && (n?.signals || t.major) ? 30 : 0; };
-    segmentMarkings(markings, g, S, z, prof, offs, [solidAt(g.s.a), solidAt(g.s.b)]);
+    const clearAt = (id: string) => { const n = this.nodes.get(id), arms = this.ends.get(id)?.length ?? 0; return n && this.kinds.get(id) === 'junction' && arms >= 3 && zebraAt(n, t, arms) ? 4 : 0; };
+    segmentMarkings(markings, g, S, z, prof, offs, [solidAt(g.s.a), solidAt(g.s.b)], [clearAt(g.s.a), clearAt(g.s.b)]);
     if (g.s.elevated) structure(concrete, g, S, z, t, this.T);
     else if (g.s.sunk) underground(concrete, S, z, t, this.T, [this.portalAt(g, g.s.a), this.portalAt(g, g.s.b)]);
     else if (g.s.grade) deepCutWalls(concrete, S, z, t, this.T);
@@ -1929,7 +1932,12 @@ function strip(gb: GeomBuilder, S: Sub, center: Off, width: number, z: (i: numbe
 
 const shift = (o: Off, d: number): Off => (typeof o === 'number' ? o + d : (s: number) => o(s) + d);
 
-function segmentMarkings(gb: GeomBuilder, g: SegGeo, S: Sub, z: (i: number, x: number, zz: number) => number, prof: Profile, offs: [Off, Off][], solidEnds: [number, number] = [0, 0]) {
+function segmentMarkings(gb: GeomBuilder, g: SegGeo, S0: Sub, z0: (i: number, x: number, zz: number) => number, prof: Profile, offs: [Off, Off][], solidEnds: [number, number] = [0, 0], clearEnds: [number, number] = [0, 0]) {
+  // lines stop short of a zebra crossing at either end
+  let S = S0, z = z0;
+  const from = Math.max(S0.s[0], g.trimA + clearEnds[0]), to = Math.min(S0.s[S0.s.length - 1], g.len - g.trimB - clearEnds[1]);
+  if (to - from < 3) return;
+  if (from > S0.s[0] + 0.01 || to < S0.s[S0.s.length - 1] - 0.01) { const c = cutSub(S0, from, to); S = c.S; z = (i, x, zz) => z0(c.map(i), x, zz); }
   const t = g.t;
   if (t.surface === 'dirt') return;
   const L = S.s[S.s.length - 1] - S.s[0];
@@ -2054,6 +2062,9 @@ function arrowPolys(kinds: { L: boolean; S: boolean; R: boolean }): V2[][] {
   return out;
 }
 
+/** Whether an arm of a junction gets a zebra crossing: as set, else at signals and where main roads cross. */
+const zebraAt = (node: MNode, t: RoadType, arms: number) => !!(node.crossings ?? (node.signals || (t.major && arms >= 4)));
+
 /**
  * Junction markings and signals (IRC:35-2015, IRC:93): stop or give-way lines, lane arrows, zebra crossings broken at
  * medians, rounded median noses, right-turn guide lines and the keep-clear box at big signalised junctions, signal
@@ -2069,7 +2080,10 @@ function junctionMarkings(gb: GeomBuilder, paving: GeomBuilder, poles: GeomBuild
   const greenSet = new Set(groups.length ? groups[((node.phase ?? 0) % groups.length + groups.length) % groups.length] : []);
   const white = COL.white;
   // zebras by default at signals, and on main roads only where they meet at a crossroads (not every T on them)
-  const zebraOn = (t: RoadType) => node.crossings ?? (node.signals || (t.major && F.length >= 4));
+  const zebraOn = (t: RoadType) => zebraAt(node, t, F.length);
+  // crossings already painted: where two arms meet close together the second would be painted across the first
+  const painted: V2[][] = [];
+  const clear = (q: V2[]) => !painted.some((p) => q.some((c) => insidePoly(p, c)) || p.some((c) => insidePoly(q, c)) || insidePoly(p, [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2]));
   F.forEach((f, ai) => {
     const t = f.e.g.t;
     if (t.surface === 'dirt') return;
@@ -2089,7 +2103,9 @@ function junctionMarkings(gb: GeomBuilder, paving: GeomBuilder, poles: GeomBuild
     });
     inc.sort((p, q) => Math.abs(q.lo + q.hi) - Math.abs(p.lo + p.hi)); // farthest from the centre line (kerb) first
     const lo = Math.min(...inc.map((l) => l.lo)), hi = Math.max(...inc.map((l) => l.hi));
-    const zebra = zebraOn(t);
+    const cwz = Math.max(f.e.cwL, f.e.cwR), across: V2[] = [P(-cwz, 0.6), P(cwz, 0.6), P(cwz, 3.6), P(-cwz, 3.6)];
+    const zebra = zebraOn(t) && armLen(f.e) > 5 && clear(across);
+    if (zebra) painted.push(across);
     const inset = zebra ? 4.4 : major >= 2 || node.signals ? 4.4 : 0.8;
     // control: signals, give way (a minor arm onto a clearly bigger road), or a plain dashed line
     const giveWay = !node.signals && top - score(t) >= 2;
@@ -2216,6 +2232,8 @@ function junctionMarkings(gb: GeomBuilder, paving: GeomBuilder, poles: GeomBuild
         const a = curve[i - 1], b = curve[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
         acc += L;
         if (Math.floor(acc / 1.2) % 2 === 1 || L < 1e-3) continue;
+        const mid: V2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (!insidePoly(poly, mid) || distToRing(poly, mid) < 0.6) continue; // on the junction only, not over kerbs or up the arms
         const nx = -(b[1] - a[1]) / L * 0.07, nz = (b[0] - a[0]) / L * 0.07;
         drapePolygon(gb, new Float32Array([a[0] + nx, a[1] + nz, b[0] + nx, b[1] + nz, b[0] - nx, b[1] - nz, a[0] - nx, a[1] - nz]), [], (x, z) => zf(x, z) + 0.03, white, 50);
       }

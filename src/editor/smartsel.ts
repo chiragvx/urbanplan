@@ -6,7 +6,7 @@ import type { Id, Kind, SectionObj } from '../doc/types';
 import { totalWidth } from '../doc/xsection';
 import { assetOf } from '../assets';
 import { read } from '../assets/roadmodel';
-import { mapStandard } from '../ui/RoadPicker';
+import { mapStandard } from '../ui/standard';
 import { boxKinds, select, selection, status, toast, type Sel } from './state';
 
 /** The longest section of a road (its "type" for comparisons). */

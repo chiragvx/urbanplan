@@ -47,7 +47,7 @@ export function PlotPanel(p: { id: string }) {
         <dl class="plot-stats">
           {d.known.building && d.known.use
             ? <div><dt>{d.buildings.every((b) => b.use === 'residential') ? 'Flats' : 'Units'}</dt><dd>{d.flats.toLocaleString('en-IN')}</dd><small>{d.buildings.length} building{d.buildings.length === 1 ? '' : 's'} · {fx(d.height)} m</small></div>
-            : <div class="need" title={d.known.building ? 'Units need a use' : 'Place a building in Site Studio'}><dt>Built</dt><dd>{d.known.building ? m2(d.bua) : '–'}</dd><small>{d.known.building ? 'units need a use' : 'nothing placed yet'}</small></div>}
+            : <div class="need" title={d.known.building ? 'Units need a use' : 'Place a building in UrbanPlan Pro'}><dt>Built</dt><dd>{d.known.building ? m2(d.bua) : '–'}</dd><small>{d.known.building ? 'units need a use' : 'nothing placed yet'}</small></div>}
           <div class={d.over.fsi ? 'flag' : ''} title={d.departures.find((x) => x.key === 'fsi')?.text ?? 'Built-up area over plot area, ancillary included'}><dt>FSI {d.known.building ? 'used' : 'allowed'}</dt><dd>{fx(d.known.building ? d.fsi : r.bua / r.area)}</dd><small>{d.known.building ? `of ${fx(r.bua / r.area)} · ${m2(d.bua)}` : m2(r.bua)}</small></div>
           <div class={r.lost > 0.5 ? 'bad' : ''}><dt>After DP road</dt><dd>{m2(r.netArea)}</dd><small>{r.lost > 0.5 ? `−${m2(r.lost)} of ${m2(r.area)}` : `of ${m2(r.area)}`}</small></div>
           {d.known.money
@@ -57,9 +57,9 @@ export function PlotPanel(p: { id: string }) {
       )}
       {r?.onRoad && <p class="note">{r.road?.name} runs over this plot. Draw the plot from the edge of the road for the right numbers.</p>}
       {r && r.floors === 0 && <p class="note">The margins leave no room inside them: a building can still be placed, flagged as past them.</p>}
-      {d && d.departures.length > 0 && <p class="note" title={d.departures.map((x) => x.text).join(' · ')}><i class="flag-dot" /> {d.departures.length} departure{d.departures.length === 1 ? '' : 's'} from the rules: open it in Site Studio to see where.</p>}
-      {r && <button class="primary wide" onClick={() => ui.E.openStudio(o.id)}><Icon.cube size={14} /> Open in Site Studio</button>}
-      {!o.site && r && <p class="small muted">An empty plot with its margins: place buildings and the rest in the studio, or let Fill for me lay the most it can (or double-click the plot).</p>}
+      {d && d.departures.length > 0 && <p class="note" title={d.departures.map((x) => x.text).join(' · ')}><i class="flag-dot" /> {d.departures.length} departure{d.departures.length === 1 ? '' : 's'} from the rules: open it in UrbanPlan Pro to see where.</p>}
+      {r && <button class="primary wide" onClick={() => void ui.E.openPro(o.id)}><Icon.cube size={14} /> Design in UrbanPlan Pro</button>}
+      {!o.site && r && <p class="small muted">An empty plot with its margins: design its buildings in UrbanPlan Pro, or have it fill the plot for you (double-click the plot to open it).</p>}
 
       <Section title="Road">
         {r?.road ? (

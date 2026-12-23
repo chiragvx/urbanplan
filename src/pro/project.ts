@@ -124,6 +124,8 @@ export interface ProProject {
   stage?: Stage;
   /** the dashboard's Sites entry it was opened from (./sites.ts), so Sites can show its stage and open it again */
   site?: string;
+  /** the plot on the city map it came from (../suite/mapPlot.ts), to go back to it and to open this project from there */
+  fromMap?: import('../suite/mapPlot').FromMap;
   /** the FSI ladder: which of the paid parts on top of basic FSI are taken (unset: taken). Basic is always taken. */
   load?: Partial<Load>;
   /** what the land is worth is worked out for: a margin on revenue, or an IRR (a share: 0.2 is 20%) */

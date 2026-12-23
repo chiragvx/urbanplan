@@ -57,7 +57,7 @@ export async function bootFilm(Q: URLSearchParams) {
   // the 3D view: the high look, at the render scale, at the scene's hour
   const ss = Number(Q.get('ss')) || 1.5;
   const E = app.engine;
-  app.E.setMode('3d');
+  app.E.setMode('3d', true);
   E.setGraphics('high'); app.world.setGraphics('high');
   E.maxScale = ss; E.quality.scale = ss;
   E.resize();

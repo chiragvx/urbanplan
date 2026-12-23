@@ -363,26 +363,26 @@ function mapSvg(A: Area, featured: Set<string>, level = 0): { inner: string; svg
     add(`${lvl}|${f}|${w}`, d);
     if (s.reserve && !onDeck(s)) { const h = (s.reserve / 2) * k; dpd += pathD(simplify(offset(P, h), 0.6)) + pathD(simplify(offset(P, -h), 0.6)); }
   }
-  const FILL: Record<string, string> = { f: '#ffb27f', m: '#ffffff', n: '#fbfaf7' }, CASE: Record<string, string> = { f: '#d9531e', m: '#a59d92', n: '#c8c1b6' };
+  const FILL: Record<string, string> = { f: '#0a0a0a', m: '#ffffff', n: '#ffffff' }, CASE: Record<string, string> = { f: '#0a0a0a', m: '#a3a3a3', n: '#c9c9c9' };
   let roads = '';
   for (const lvl of ['g', 'b']) for (const pass of ['c', 'f']) for (const f of ['n', 'm', 'f']) {
     for (const [key, d] of [...layers].filter(([q]) => q.startsWith(`${lvl}|${f}|`))) {
       const w = +key.split('|')[2];
-      roads += pass === 'c' ? `<path d="${d}" stroke="${lvl === 'b' ? '#7d756b' : CASE[f]}" stroke-width="${w + 1.6}"/>` : `<path d="${d}" stroke="${FILL[f]}" stroke-width="${w}"/>`;
+      roads += pass === 'c' ? `<path d="${d}" stroke="${lvl === 'b' ? '#737373' : CASE[f]}" stroke-width="${w + 1.6}"/>` : `<path d="${d}" stroke="${FILL[f]}" stroke-width="${w}"/>`;
     }
   }
   // scale bar: a round length about a fifth of the map
   const bar = [50, 100, 200, 250, 500].reduce((p, q) => (Math.abs(q * k - VB / 5) < Math.abs(p * k - VB / 5) ? q : p));
   const bx = 28, by = VB - 34, bw = bar * k;
   const c = VB / 2, rr = A.r * k;
-  const inner = `<rect width="${VB}" height="${VB}" fill="#f2efe9"/>`
-    + `<path d="${bd}" fill="#dcd5ca" stroke="#cfc6b9" stroke-width="0.6"/>`
+  const inner = `<rect width="${VB}" height="${VB}" fill="#f4f4f4"/>`
+    + `<path d="${bd}" fill="#dedede" stroke="#cfcfcf" stroke-width="0.6"/>`
     + `<g fill="none" stroke-linecap="round" stroke-linejoin="round">${roads}</g>`
     + (dpd ? `<path d="${dpd}" fill="none" stroke="#c0262d" stroke-width="2.2" stroke-dasharray="7 5"/>` : '')
-    + `<circle cx="${c}" cy="${c}" r="${Math.round(rr)}" fill="none" stroke="#3a3530" stroke-opacity="0.55" stroke-width="2.5" stroke-dasharray="3 7"/>`
-    + `<g font-family="Inter, Segoe UI, Arial, sans-serif" font-size="22" fill="#2b2723"><rect x="${bx - 10}" y="${by - 30}" width="${Math.round(bw) + 92}" height="52" rx="8" fill="#fff" fill-opacity="0.85"/>`
-    + `<path d="M${bx} ${by - 8}v10h${Math.round(bw)}v-10" fill="none" stroke="#2b2723" stroke-width="3"/><text x="${Math.round(bx + bw + 10)}" y="${by + 2}">${bar} m</text>`
-    + `<path d="M${VB - 40} 64l14-36 14 36-14-9z" fill="#2b2723"/><text x="${VB - 26}" y="88" text-anchor="middle" font-size="20">N</text></g>`;
+    + `<circle cx="${c}" cy="${c}" r="${Math.round(rr)}" fill="none" stroke="#262626" stroke-opacity="0.55" stroke-width="2.5" stroke-dasharray="3 7"/>`
+    + `<g font-family="Inter, Segoe UI, Arial, sans-serif" font-size="22" fill="#0a0a0a"><rect x="${bx - 10}" y="${by - 30}" width="${Math.round(bw) + 92}" height="52" rx="8" fill="#fff" fill-opacity="0.85"/>`
+    + `<path d="M${bx} ${by - 8}v10h${Math.round(bw)}v-10" fill="none" stroke="#0a0a0a" stroke-width="3"/><text x="${Math.round(bx + bw + 10)}" y="${by + 2}">${bar} m</text>`
+    + `<path d="M${VB - 40} 64l14-36 14 36-14-9z" fill="#0a0a0a"/><text x="${VB - 26}" y="88" text-anchor="middle" font-size="20">N</text></g>`;
   return { inner, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VB} ${VB}">${inner}</svg>` };
 }
 

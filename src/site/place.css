@@ -1,7 +1,7 @@
 /* Place pages (src/site/Place.tsx): the map beside the numbers, the roads table, the what-ifs, the sources. */
 .place .place-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: var(--up-space-5); align-items: start; }
 .place-map { margin: 0; display: grid; gap: var(--up-space-3); }
-.place-map img { width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--up-radius-lg); border: 1px solid var(--up-line); background: #f2efe9; }
+.place-map img { width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--up-radius-lg); border: 1px solid var(--up-line); background: #f4f4f4; }
 .place-legend { justify-content: flex-start; font-size: var(--up-text-xs); }
 .place-legend .dash { background: repeating-linear-gradient(90deg, #c0262d 0 4px, transparent 4px 7px); height: 3px; border-radius: 0; }
 .place-legend .ring { border: 1.5px dashed var(--up-muted); border-radius: 50%; }

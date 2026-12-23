@@ -3,14 +3,17 @@ import { render, h } from 'preact';
 import { inject } from '@vercel/analytics';
 import { App } from './app/app';
 import { setUI } from './ui/ctx';
-import { MapCorners, Dock, Palette, Toasts, ReadOnlyBanner, Attribution, CursorHint } from './ui/chrome';
+import { MapCorners, Dock, Palette, ReadOnlyBanner, Attribution, CursorHint } from './ui/chrome';
+import { Toasts } from './ui/Toasts';
 import { LeftPanel } from './ui/panels';
 import { ToolPanel } from './ui/ToolPanel';
 import { Studio } from './ui/Studio';
 import { startTheme } from './ui/theme';
 import { Dialogs, Profile } from './ui/dialogs';
 import { BuildPalette } from './ui/BuildPalette';
-import { Home, cities, cityOf } from './ui/Home';
+import { Home } from './ui/Home';
+import { cities, cityOf } from './app/cities';
+import { bindShortcuts } from './editor/commands';
 import { parse } from './doc/format';
 import { Tour, firstTime } from './ui/tour';
 import { LiveLongSection } from './ui/LongSection';
@@ -46,7 +49,7 @@ async function boot() {
       const c = (await cities()).find((x) => x.id === src.region);
       if (c) $('load-sub').textContent = `Edit the city in 2D, see it in 3D — ${c.name}`;
     }
-    await app.boot(src, progress);
+    await app.boot(src, progress, { keys: bindShortcuts });
   } catch (e) {
     console.error(e);
     $('load-msg').textContent = `Could not start: ${(e as Error).message}`;
@@ -65,26 +68,15 @@ async function boot() {
   new ResizeObserver(() => { app.engine.resize(); app.E.resize(); }).observe($('overlay'));
   $('loading').hidden = true;
   app.engine.resize(); app.E.resize();
-  firstTime('editor', 900);
+  // (not for someone sent here to do one thing: a road to edit, a plot to draw)
+  if (!['road', 'tool', 'plot'].some((k) => Q.has(k))) firstTime('editor', 900);
   if (import.meta.env.DEV) Object.assign(window, { __app: app });
 }
 
 // film mode (dev only): renders a "What If" episode on the film set, no UI (src/film, tools/film/README.md)
 if (import.meta.env.DEV && Q.has('film')) void import('./film/boot').then((m) => m.bootFilm(Q));
-// a phone views a published map (?map=…) and nothing else: the editor itself is for a computer
-// (docs/plans/mobile-view-only.md)
-else if (isPhone() && !Q.has('map')) {
-  $('loading').hidden = true;
-  $('shell').hidden = true;
-  const base = import.meta.env.BASE_URL;
-  render(h('div', { style: 'min-height:100dvh;display:grid;place-items:center;padding:24px;font:15px/1.5 system-ui,sans-serif;text-align:center' },
-    h('div', { style: 'max-width:340px' },
-      h('h1', { style: 'font-size:22px;margin:0 0 8px' }, 'The map editor works on a computer'),
-      h('p', { style: 'margin:0 0 20px;opacity:.75' }, 'On a phone you can open and share your projects, and look round maps people have shared with you.'),
-      h('p', { style: 'display:grid;gap:10px;margin:0' },
-        h('a', { href: `${base}dashboard/`, style: 'padding:12px;border-radius:10px;background:#16161a;color:#fafafa;font-weight:600;text-decoration:none;box-shadow:0 0 0 1px rgba(255,255,255,.25)' }, 'Your projects'),
-        h('a', { href: base, style: 'padding:12px' }, 'UrbanPlan home')))), $('home'));
-}
+// a phone gets the viewer (docs/plans/suite.md), on the same city, place and map
+else if (isPhone()) location.replace(`${import.meta.env.BASE_URL}map/${location.search}${location.hash}`);
 else if (Q.has('region') || Q.has('tile') || Q.has('map')) boot();
 else {
   $('loading').hidden = true;

@@ -3,16 +3,16 @@
 // is the whole map in 2D when zoomed out past the window (detail would be sub-pixel there anyway). Roads keep a
 // minimum on-screen width in 2D (a vertex-shader widening), so the network still reads at city scale.
 import * as THREE from 'three/webgpu';
-import { texture, positionWorld, positionLocal, vec2, vec3, float, mix, uniform, attribute, max, vertexColor } from 'three/tsl';
+import { texture, positionWorld, positionLocal, vec2, vec3, float, uniform, attribute, max, vertexColor } from 'three/tsl';
 import { releaseAfterUpload } from '../render/release';
 import { fetchGz, type RegionManifest } from '../data/region';
-import { planDark } from './world';
+import { DARK, dimmed, groundColor } from '../render/look';
 
 interface Chunk { key: string; cx: number; cz: number; terrain: THREE.Mesh; major?: THREE.Mesh; minor?: THREE.Mesh }
 interface RoadBucket { k: string; sections: { name: string; offset: number; length: number; type: string }[] }
 
-// road colours by class rank (linear-ish RGB): main roads darker
-const ROAD_RGB = (cls: number): [number, number, number] => (cls <= 2 ? [0.2, 0.21, 0.23] : cls <= 4 ? [0.26, 0.27, 0.29] : [0.33, 0.34, 0.36]);
+// road colours by class rank (linear RGB), as the detailed roads': main roads darker
+const ROAD_RGB = (cls: number): [number, number, number] => (cls <= 2 ? [0.3, 0.305, 0.315] : cls <= 4 ? [0.335, 0.34, 0.35] : [0.4, 0.405, 0.415]);
 
 export class Overview {
   readonly group = new THREE.Group();
@@ -45,17 +45,16 @@ export class Overview {
     const uvR = vec2(positionWorld.x.sub(bx0).div(bx1 - bx0), float(1).sub(positionWorld.z.sub(bz0).div(bz1 - bz0)));
     const lu = texture(img, uvR).rgb;
     const t3 = new THREE.MeshLambertNodeMaterial();
-    t3.colorNode = lu;
+    t3.colorNode = groundColor(lu);
     const tP = new THREE.MeshBasicNodeMaterial();
-    tP.colorNode = mix(mix(lu, vec3(0.93, 0.92, 0.89), float(0.35)), mix(lu, vec3(0.012, 0.014, 0.018), float(0.9)), planDark);
+    tP.colorNode = groundColor(lu);
     const nrm = attribute('nrm', 'vec2');
     const widen = positionLocal.add(vec3(nrm.x, float(0), nrm.y).mul(max(attribute('hw', 'float'), this.minHalf)));
     const r3 = new THREE.MeshLambertNodeMaterial();
-    r3.colorNode = vertexColor().rgb; r3.positionNode = widen; r3.normalNode = vec3(0, 1, 0);
+    r3.colorNode = dimmed(vertexColor().rgb, DARK.asphalt); r3.positionNode = widen; r3.normalNode = vec3(0, 1, 0);
     r3.polygonOffset = true; r3.polygonOffsetFactor = -2; r3.polygonOffsetUnits = -2;
     const rP = new THREE.MeshBasicNodeMaterial();
-    const c = vertexColor().rgb;
-    rP.colorNode = mix(c, c.mul(0.55).add(0.03), planDark); rP.positionNode = widen;
+    rP.colorNode = dimmed(vertexColor().rgb, DARK.asphalt); rP.positionNode = widen;
     rP.polygonOffset = true; rP.polygonOffsetFactor = -2; rP.polygonOffsetUnits = -2;
     this.mats = { t3, tP, r3, rP };
     // chunks are built a few at a time (`build`), nearest the view first

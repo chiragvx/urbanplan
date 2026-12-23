@@ -53,11 +53,12 @@ function hash01(n: number) {
 }
 
 export const PALETTES: Record<FacadeStyle, number[]> = {
-  apartment: [0xf1e9da, 0xe8dcc5, 0xefe4d0, 0xdcd3c3, 0xe9d8bd, 0xd9dfe2, 0xf0dccb, 0xe1e5d6, 0xf3efe6, 0xe7d1c1],
-  glass: [0xc9d6df, 0xbfcbd4, 0xd3dbe0, 0xb6c4ce],
-  house: [0xf2dcb6, 0xeccda2, 0xe2c09f, 0xf4e6cc, 0xd5e0cf, 0xecd0cf, 0xdfe6ea, 0xf6eee0],
-  industrial: [0xbdb8ad, 0xa9a69e, 0xc3bcab, 0x9fa6aa],
-  civic: [0xe6d2a8, 0xdcc19a, 0xece2cc, 0xd9b48a],
+  // neutral: off-whites a shade apart, so neighbours tell apart without any one standing out
+  apartment: [0xf4f4f2, 0xefefed, 0xeaeae8, 0xf1f0ee, 0xe7e8e9, 0xededeb],
+  glass: [0xe2e6e9, 0xdde1e4, 0xe7eaec],
+  house: [0xf4f3f1, 0xefeeec, 0xeaeae8, 0xf1f1f0],
+  industrial: [0xdcdcda, 0xd6d6d4, 0xe0e0de],
+  civic: [0xefeeea, 0xe9e8e4, 0xf2f1ee],
 };
 
 export function styleOf(b: Building): FacadeStyle {
@@ -74,18 +75,19 @@ export function styleOf(b: Building): FacadeStyle {
 export interface BuildingMeshes {
   walls: Record<FacadeStyle, GeomBuilder>;
   roofs: GeomBuilder;
+  /** parapets, stair rooms and tanks: drawn close up only. `uv.x` is the height above the roof, so they can sink into it */
+  detail: GeomBuilder;
 }
 
 export function buildBuildings(list: Building[], hf: Heightfield): BuildingMeshes {
   const walls = Object.fromEntries(FACADE_STYLES.map((s) => [s, new GeomBuilder()])) as Record<FacadeStyle, GeomBuilder>;
-  const roofs = new GeomBuilder();
+  const roofs = new GeomBuilder(), detail = new GeomBuilder();
   for (const b of list) {
     const style = styleOf(b);
     const r = hash01(b.id * 7 + 3);
     const pal = PALETTES[style];
     const wallCol = rgbHex(pal[Math.floor(r * pal.length)]);
-    let roofCol = rgbHex(style === 'industrial' ? 0x8f969b : style === 'glass' ? 0x9aa1a6 : 0xb3ada2);
-    if (b.kind === 5 && hash01(b.id * 13) < 0.3) roofCol = rgbHex(0xa65a42);
+    const roofCol = rgbHex(style === 'industrial' ? 0xdededc : 0xf3f3f1);
 
     // Foundation: sink to the lowest ground point; height counts from the highest so nothing floats.
     let gMin = Infinity, gMax = -Infinity;
@@ -139,31 +141,45 @@ export function buildBuildings(list: Building[], hf: Heightfield): BuildingMeshe
     // Parapet + rooftop clutter for Indian flat roofs
     const area = Math.abs(signedArea(b.outer));
     if (style !== 'industrial' && b.h > 5 && area > 40) {
-      parapet(roofs, b.outer, yTop, 0.9, roofCol);
+      const from = detail.vertexCount;
+      parapet(detail, b.outer, yTop, 0.9, roofCol);
       let cx = 0, cz = 0;
       for (let i = 0; i < b.outer.length; i += 2) { cx += b.outer[i]; cz += b.outer[i + 1]; }
       cx /= b.outer.length / 2; cz /= b.outer.length / 2;
       const yaw = Math.atan2(b.outer[3] - b.outer[1], b.outer[2] - b.outer[0]);
       const spread = Math.min(6, Math.sqrt(area) * 0.3);
-      if (b.h > 12 && area > 150) roofs.box(cx, cz, yTop, yTop + 3, 4, 3.6, yaw, wallCol); // stair / lift room
+      if (b.h > 12 && area > 150) detail.box(cx, cz, yTop, yTop + 3, 4, 3.6, yaw, wallCol); // stair / lift room
       const tanks = area > 400 ? 3 : area > 120 ? 2 : 1;
       for (let t = 0; t < tanks; t++) {
         const ox = (hash01(b.id * 31 + t) - 0.5) * spread, oz = (hash01(b.id * 17 + t) - 0.5) * spread;
-        roofs.box(cx + ox, cz + oz, yTop, yTop + 1.4, 1.3, 1.3, yaw + 0.785, rgbHex(0x24272a));
+        detail.box(cx + ox, cz + oz, yTop, yTop + 1.4, 1.3, 1.3, yaw, rgbHex(0xc9c9c7));
       }
+      for (let i = from; i < detail.vertexCount; i++) { detail.uv[i * 2] = detail.pos[i * 3 + 1] - yTop; detail.uv[i * 2 + 1] = 0; }
     }
   }
-  return { walls, roofs };
+  return { walls, roofs, detail };
 }
 
-/** Thin parapet wall around the roof edge (inside face + top), so roofs read as Indian terraces. */
-function parapet(gb: GeomBuilder, ring: Float32Array, y: number, h: number, rgb: [number, number, number]) {
+/** Parapet round the roof edge: the outer wall carried up, a flat top `t` wide and an inner face. */
+function parapet(gb: GeomBuilder, ring: Float32Array, y: number, h: number, rgb: [number, number, number], t = 0.25) {
   const n = ring.length / 2;
-  const cw = signedArea(ring) > 0;
+  const sg = signedArea(ring) > 0 ? -1 : 1;
+  // each corner drawn in along its mitre (held back where the corner is sharp)
+  const inn = new Float32Array(ring.length);
+  const nor = (i: number) => { const j = (i + 1) % n, dx = ring[j * 2] - ring[i * 2], dz = ring[j * 2 + 1] - ring[i * 2 + 1], l = Math.hypot(dx, dz) || 1; return [(dz / l) * sg, (-dx / l) * sg]; };
+  for (let i = 0; i < n; i++) {
+    const p = nor((i + n - 1) % n), q = nor(i), mx = p[0] + q[0], mz = p[1] + q[1], k = t / Math.max(0.5, (mx * mx + mz * mz) / 2);
+    inn[i * 2] = ring[i * 2] + mx * k; inn[i * 2 + 1] = ring[i * 2 + 1] + mz * k;
+  }
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    let ax = ring[i * 2], az = ring[i * 2 + 1], bx = ring[j * 2], bz = ring[j * 2 + 1];
-    if (cw) { [ax, bx] = [bx, ax]; [az, bz] = [bz, az]; } // inward-facing
-    gb.wall(ax, az, bx, bz, y, y, y + h, y + h, rgb);
+    const ax = ring[i * 2], az = ring[i * 2 + 1], bx = ring[j * 2], bz = ring[j * 2 + 1];
+    const cx = inn[i * 2], cz = inn[i * 2 + 1], dx = inn[j * 2], dz = inn[j * 2 + 1];
+    // (gb.wall faces left of a → b)
+    if (sg < 0) { gb.wall(ax, az, bx, bz, y, y, y + h, y + h, rgb); gb.wall(dx, dz, cx, cz, y, y, y + h, y + h, rgb); }
+    else { gb.wall(bx, bz, ax, az, y, y, y + h, y + h, rgb); gb.wall(cx, cz, dx, dz, y, y, y + h, y + h, rgb); }
+    const k = gb.v(ax, y + h, az, 0, 1, 0, ...rgb);
+    gb.v(bx, y + h, bz, 0, 1, 0, ...rgb); gb.v(dx, y + h, dz, 0, 1, 0, ...rgb); gb.v(cx, y + h, cz, 0, 1, 0, ...rgb);
+    if (sg < 0) { gb.tri(k, k + 1, k + 2); gb.tri(k, k + 2, k + 3); } else { gb.tri(k, k + 2, k + 1); gb.tri(k, k + 3, k + 2); }
   }
 }

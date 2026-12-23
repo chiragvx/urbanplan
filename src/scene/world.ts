@@ -2,17 +2,17 @@
 // roads (terrain carving, buildings shrunk away from roads, trees, rail snapping) refresh lazily per region —
 // on idle or when the 3D view is opened.
 import * as THREE from 'three/webgpu';
-import { texture, vertexColor, vec3, mix, float, uniform } from 'three/tsl';
+import { texture, vertexColor } from 'three/tsl';
 import { GeomBuilder, appendInto, rgbHex } from '../build/geom';
 import { buildBuildings, resolveConflicts } from '../build/buildings';
 import { buildRail } from '../build/rail';
 import { autoRail, railStamps } from '../build/railauto';
 import { buildTerrainPatch, buildTerrainSkirt, buildWater } from '../build/terrain';
 import { shiftInto } from '../geo/heightfield';
-import { placeTrees, treeGeometry, type TreeInstance } from '../build/vegetation';
+import { GREENS, placeTrees, treeGeometry, type TreeInstance } from '../build/vegetation';
 import { buildPlotModel } from '../build/plotmesh';
 import { plantGeometries, PLANT_GREENS } from '../build/plants';
-import { landuseRect, landuseUV, type Materials } from '../render/materials';
+import { landuseRect, landuseUV, type Materials, detailEye, detailRange } from '../render/materials';
 import type { Building, TileData } from '../data/tile';
 import type { Heightfield } from '../geo/heightfield';
 import { RoadRaster } from '../geo/roadraster';
@@ -30,6 +30,7 @@ import { releaseAfterUpload } from '../render/release';
 import { buildAssets3d, carves, stampChannel, type AssetItem } from '../build/assets3d';
 import { assetOf, lineShape } from '../assets';
 import type { Graphics } from '../render/engine';
+import { DARK, dimmed, groundColor, themed, waterColor } from '../render/look';
 import earcut from 'earcut';
 import { TerrainHoles } from './holes';
 
@@ -44,35 +45,31 @@ const pack = (gb: GeomBuilder): Packed | undefined => gb.idx.length
   ? { pos: new Float32Array(gb.pos), nor: new Float32Array(gb.nor), col: new Float32Array(gb.col), uv: new Float32Array(gb.uv), idx: new Uint32Array(gb.idx) }
   : undefined;
 
-/** 0 = light plan map, 1 = dark (the dark UI theme). A uniform, so switching doesn't rebuild any pipeline. */
-export const planDark = uniform(0);
 
 /** Unlit plan-view materials (2D): flat colours, no tone mapping surprises — a light and a dark map style. */
 function planMaterials(landuse: THREE.Texture) {
-  const vc = () => {
+  const vc = (dark: number) => {
     const m = new THREE.MeshBasicNodeMaterial();
-    const c = vertexColor().rgb;
-    m.colorNode = mix(c, c.mul(0.55).add(0.022), planDark); // dark: roads a step above the ground, kerbs lighter (linear values)
+    m.colorNode = dimmed(vertexColor().rgb, dark);
     return m;
   };
   const terrain = new THREE.MeshBasicNodeMaterial();
-  const lu = texture(landuse, landuseUV()).rgb;
-  terrain.colorNode = mix(mix(lu, vec3(0.93, 0.92, 0.89), float(0.35)), mix(lu, vec3(0.012, 0.014, 0.018), float(0.9)), planDark);
-  const asphalt = vc(), paving = vc(), concrete = vc();
-  const markings = vc();
+  terrain.colorNode = groundColor(texture(landuse, landuseUV()).rgb);
+  const asphalt = vc(DARK.asphalt), paving = vc(DARK.paving), concrete = vc(DARK.concrete);
+  const markings = vc(DARK.markings);
   asphalt.polygonOffset = true; asphalt.polygonOffsetFactor = -1; asphalt.polygonOffsetUnits = -1;
   markings.polygonOffset = true; markings.polygonOffsetFactor = -4; markings.polygonOffsetUnits = -4;
   const roofs = new THREE.MeshBasicNodeMaterial();
-  roofs.colorNode = mix(mix(vertexColor().rgb, vec3(0.86, 0.83, 0.78), float(0.7)), mix(vertexColor().rgb, vec3(0.042, 0.047, 0.058), float(0.8)), planDark);
+  roofs.colorNode = themed(0xf6f6f5, 0x434346);
   const water = new THREE.MeshBasicNodeMaterial();
-  water.colorNode = mix(vec3(0.27, 0.5, 0.64), vec3(0.012, 0.044, 0.084), planDark); // linear: 0x8fbcd4 / 0x1d3b52
+  water.colorNode = waterColor();
   return { terrain, asphalt, paving, markings, concrete, roofs, water };
 }
 
 /** Draw distances (m) per look: the simple look leans on a closer haze and drops small detail sooner. */
-const DIST: Record<Graphics, { treesHi: number; treesLo: number; buildings?: number; markings: number; paving: number; terrainHi: number }> = {
-  simple: { treesHi: 350, treesLo: 2200, buildings: 4500, markings: 450, paving: 1000, terrainHi: 600 },
-  high: { treesHi: 700, treesLo: 6000, markings: 900, paving: 1600, terrainHi: 900 },
+const DIST: Record<Graphics, { treesHi: number; treesLo: number; buildings?: number; /** roof details: start to go, gone */ detail: [number, number]; markings: number; paving: number; terrainHi: number }> = {
+  simple: { treesHi: 200, treesLo: 2200, buildings: 4500, detail: [160, 300], markings: 450, paving: 1000, terrainHi: 600 },
+  high: { treesHi: 700, treesLo: 6000, detail: [280, 520], markings: 900, paving: 1600, terrainHi: 900 },
 };
 
 export class World {
@@ -81,7 +78,7 @@ export class World {
   readonly root = new THREE.ClippingGroup();
   roads!: ChunkSet<MeshLayer>;
   paths!: ChunkSet<MeshLayer>;
-  buildings!: ChunkSet<'roofs'>;
+  buildings!: ChunkSet<'roofs' | 'detail'>;
   /** terrain in 512 m chunks keyed by their world position (they outlive a region's window moves) */
   terrain: TChunk[] = [];
   skirt!: THREE.Mesh;
@@ -181,7 +178,7 @@ export class World {
     this.root.add(this.skirt, this.water);
 
     progress(0.75, `Raising ${this.doc.ids('building').size.toLocaleString()} buildings…`);
-    this.buildings = new ChunkSet(['roofs'], { roofs: M.roofs }, (k) => this.bItems.get(k), 400, { roofs: { cast: true } });
+    this.buildings = new ChunkSet<'roofs' | 'detail'>(['roofs', 'detail'], { roofs: M.roofs, detail: M.roofDetail }, (k) => this.bItems.get(k), 400, { roofs: { cast: true }, detail: { cast: true, near: DIST.simple.detail[1] } });
     for (const b of this.doc.all('building')) this.buildBuilding(b);
     this.buildings.touch(this.bItems.keys());
     this.buildings.flush();
@@ -297,15 +294,16 @@ export class World {
   /** Register a building (its extent); the mesh is made when its chunk is built. */
   private buildBuilding(b: BuildingObj | undefined, id?: Id) {
     const key = b?.id ?? id!;
+    this.bGrid = null;
     if (!b) { this.bItems.delete(key); this.bDropped.delete(key); return; }
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < b.outer.length; i += 2) { x0 = Math.min(x0, b.outer[i]); x1 = Math.max(x1, b.outer[i]); z0 = Math.min(z0, b.outer[i + 1]); z1 = Math.max(z1, b.outer[i + 1]); }
     const self = this;
-    this.bItems.set(key, { get layers() { return { roofs: self.buildingMesh(key) }; }, x0, z0, x1, z1 });
+    this.bItems.set(key, { get layers() { return self.buildingMesh(key) ?? {}; }, x0, z0, x1, z1 });
   }
 
   /** A building's mesh (shrunk away from roads, or dropped when a road runs through it). */
-  private buildingMesh(id: Id): Packed | undefined {
+  private buildingMesh(id: Id): { roofs?: Packed; detail?: Packed } | undefined {
     const b = this.doc.get<'building'>(id);
     if (!b) return undefined;
     // (cleared off the studio's plot: the scheme stands there instead)
@@ -321,7 +319,7 @@ export class World {
     const gb = new GeomBuilder();
     appendInto(gb, m.roofs);
     for (const w of Object.values(m.walls)) appendInto(gb, w);
-    return pack(gb);
+    return { roofs: pack(gb), detail: pack(m.detail) };
   }
 
   // ---------------- rail / metro ----------------
@@ -414,7 +412,8 @@ export class World {
       const all = old && !whole ? [...old.list.filter((t) => t.x < r[0] || t.x >= r[2] || t.z < r[1] || t.z >= r[3]), ...list] : list;
       if (old) { this.trees.remove(old.hi, old.lo); old.hi.dispose(); old.lo.dispose(); }
       const hi = new THREE.InstancedMesh(hiG, this.M.trees, all.length), lo = new THREE.InstancedMesh(loG, this.M.trees, all.length);
-      for (const m of [hi, lo]) { m.castShadow = this.graphics === 'high'; m.receiveShadow = true; this.trees.add(m); }
+      hi.castShadow = true; lo.castShadow = this.graphics === 'high';
+      for (const m of [hi, lo]) { m.receiveShadow = true; this.trees.add(m); }
       const c: TreeChunk = { list: all, hi, lo, cx: (cx + 0.5) * CHUNK, cz: (cz + 0.5) * CHUNK, x0: cx * CHUNK, z0: cz * CHUNK };
       this.placeTreeInstances(c);
       this.treeChunks.set(k, c);
@@ -424,7 +423,6 @@ export class World {
   private placeTreeInstances(c: TreeChunk) {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const col = new THREE.Color();
-    const GREENS = [0x4f7a32, 0x5d8a3a, 0x46702c, 0x6b9443, 0x3f6828, 0x789d48, 0x587f30, 0x6e8c3a];
     c.list.forEach((t, i) => {
       const blocked = this.raster.onRoad(t.x, t.z) || (!!this.cleared && inRing(t.x, t.z, this.cleared));
       q.setFromAxisAngle(up, t.rot);
@@ -900,8 +898,8 @@ export class World {
   setXray(on: boolean) {
     this.xray = on;
     const M = this.M;
-    for (const m of [M.terrain, M.asphalt, M.paving, M.markings, M.roofs, M.skirt, M.water] as THREE.Material[]) {
-      m.transparent = on; m.opacity = on ? (m === M.roofs ? 0.15 : 0.3) : 1; m.depthWrite = !on; m.needsUpdate = true;
+    for (const m of [M.terrain, M.asphalt, M.paving, M.markings, M.roofs, M.roofDetail, M.skirt, M.water] as THREE.Material[]) {
+      m.transparent = on; m.opacity = on ? (m === M.roofs || m === M.roofDetail ? 0.15 : 0.3) : 1; m.depthWrite = !on; m.needsUpdate = true;
     }
     this.applyLayers();
   }
@@ -946,10 +944,12 @@ export class World {
     this.roads.opts.paving!.maxDist = D.paving;
     this.paths.opts.paving!.maxDist = D.paving * 0.8;
     this.buildings.opts.roofs!.maxDist = D.buildings;
+    this.buildings.opts.detail!.near = D.detail[1];
+    detailRange.value.set(D.detail[0], D.detail[1]);
     // shadows: buildings always; trees, flyover concrete and rail structures in the high look only
     this.roads.opts.concrete!.cast = high;
     this.roads.setShadows(true);
-    for (const c of this.treeChunks.values()) { c.hi.castShadow = high; c.lo.castShadow = high; }
+    for (const c of this.treeChunks.values()) { c.hi.castShadow = true; c.lo.castShadow = high; }
     for (const grp of [this.rail, this.metro]) for (const m of grp.children) m.castShadow = high && !!m.userData.cast;
     this.needsRender = true;
   }
@@ -961,15 +961,65 @@ export class World {
     const camH = Math.max(0, cam.y - focus.y);
     this.roads.cull(cam.x, cam.z, camH * 0.5);
     this.paths.cull(cam.x, cam.z, camH * 0.5);
-    this.buildings.cull(cam.x, cam.z, camH);
+    this.buildings.cull(cam.x, cam.z, camH, camH);
+    detailEye.value.copy(cam);
     if (this.doc.get<'layer'>('terrain')?.visible !== false) for (const c of this.terrain) {
       const near = Math.hypot(c.cx - cam.x, c.cz - cam.z) - c.radius < D.terrainHi + camH * 0.5;
       c.hi.visible = near; c.lo.visible = !near;
     }
     for (const c of this.treeChunks.values()) {
-      const d = Math.hypot(c.cx - cam.x, c.cz - cam.z);
+      // (to the chunk's nearest edge, about: the trees beside the camera are always the modelled ones)
+      const d = Math.max(0, Math.hypot(c.cx - cam.x, c.cz - cam.z) - CHUNK * 0.6);
       c.hi.visible = d < D.treesHi; c.lo.visible = d >= D.treesHi && d < D.treesLo + camH;
     }
+  }
+
+  /** buildings by 64 m square, for `rayBuilding`; made when first asked for after they change */
+  private bGrid: Map<number, Id[]> | null = null;
+  private bTop = 0;
+
+  /** The first building a line of sight meets within `max` metres: its walls or its roof. */
+  rayBuilding(o: THREE.Vector3, d: THREE.Vector3, max: number): { id: Id; t: number } | null {
+    if (!this.buildings?.group.visible) return null;
+    const S = 64, key = (i: number, j: number) => i * 100003 + j;
+    if (!this.bGrid) {
+      this.bGrid = new Map(); this.bTop = -Infinity;
+      for (const [id, it] of this.bItems) {
+        const b = this.doc.get<'building'>(id);
+        if (!b) continue;
+        this.bTop = Math.max(this.bTop, this.hf.sampleSurface((it.x0 + it.x1) / 2, (it.z0 + it.z1) / 2) + b.h + 6);
+        for (let i = Math.floor(it.x0 / S); i <= Math.floor(it.x1 / S); i++) for (let j = Math.floor(it.z0 / S); j <= Math.floor(it.z1 / S); j++) {
+          const k = key(i, j), l = this.bGrid.get(k);
+          if (l) l.push(id); else this.bGrid.set(k, [id]);
+        }
+      }
+    }
+    // from where the line comes down to the tallest roof, square by square
+    const t0 = d.y < 0 ? Math.max(0, (this.bTop - o.y) / d.y) : 0;
+    const seen = new Set<Id>();
+    let who: Id | null = null, near = Infinity;
+    for (let t = t0; t < max + S && t < t0 + 12000; t += S / 3) {
+      if (near < t - S * 1.5) break;
+      for (const id of this.bGrid.get(key(Math.floor((o.x + d.x * t) / S), Math.floor((o.z + d.z * t) / S))) ?? []) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const it = this.bItems.get(id), b = this.doc.get<'building'>(id);
+        if (!it || !b || this.bDropped.has(id)) continue;
+        const g = this.hf.sampleSurface((it.x0 + it.x1) / 2, (it.z0 + it.z1) / 2), top = g + b.h, foot = g + (b.minH || -1);
+        const hit = (at: number) => { if (at > 0 && at <= max && at < near) { near = at; who = id; } };
+        const roof = (top - o.y) / d.y;
+        if (inRing(o.x + d.x * roof, o.z + d.z * roof, b.outer)) hit(roof);
+        const n = b.outer.length / 2;
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n, ax = b.outer[i * 2], az = b.outer[i * 2 + 1], ex = b.outer[j * 2] - ax, ez = b.outer[j * 2 + 1] - az;
+          const den = d.x * ez - d.z * ex;
+          if (Math.abs(den) < 1e-9) continue;
+          const at = ((ax - o.x) * ez - (az - o.z) * ex) / den, u = ((ax - o.x) * d.z - (az - o.z) * d.x) / den, y = o.y + d.y * at;
+          if (u >= 0 && u <= 1 && y >= foot && y <= top) hit(at);
+        }
+      }
+    }
+    return who === null ? null : { id: who, t: near };
   }
 
   /** Building at a point (for picking). */

@@ -152,11 +152,11 @@ export function treeGeometry(detail: 'high' | 'low'): THREE.BufferGeometry {
   // cheap faceted trees: ~76 triangles near, ~32 far
   const trunk = new THREE.CylinderGeometry(0.035, 0.05, 0.5, detail === 'high' ? 4 : 3, 1, true);
   trunk.translate(0, 0.25, 0);
-  paint(trunk, 0x5a4532);
+  paint(trunk, 0xc9c4bb);
   parts.push(trunk);
   if (detail === 'low') {
-    // far trees: an 8-triangle crown only (trunk invisible at this distance)
-    const g = new THREE.OctahedronGeometry(0.38, 0);
+    // far trees: a 20-triangle crown only (trunk invisible at this distance)
+    const g = new THREE.IcosahedronGeometry(0.36, 0);
     g.scale(1, 0.8, 1);
     g.translate(0, 0.62, 0);
     paint(g, 0xffffff);
@@ -201,7 +201,8 @@ function mergeNonIndexed(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return g;
 }
 
-const GREENS = [0x4f7a32, 0x5d8a3a, 0x46702c, 0x6b9443, 0x3f6828, 0x789d48, 0x587f30, 0x6e8c3a];
+/** soft greens, to sit with the neutral city */
+export const GREENS = [0xa3b397, 0xacbba0, 0x9aab8e, 0xb4c1a8, 0xa0b094, 0xb0bda6];
 
 /** Build chunked instanced meshes (high + low LOD per chunk). */
 export function buildTreeMeshes(trees: TreeInstance[], half: number, material: THREE.Material) {

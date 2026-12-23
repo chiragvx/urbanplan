@@ -2,7 +2,8 @@
 // 2D ⇄ 3D switch. The document is the only thing tools change; everything visible follows from its change events.
 import * as THREE from 'three/webgpu';
 import type { Engine } from '../render/engine';
-import type { CityControls } from '../render/controls';
+import { TOP, type CityControls } from '../render/controls';
+import { sendPlot, toProject } from '../suite/mapPlot';
 import type { CityDoc, Change } from '../doc/doc';
 import type { Compiler } from '../doc/compile';
 import type { World } from '../scene/world';
@@ -13,7 +14,7 @@ import { DP_WIDTHS, setSideWidth, setTotalWidth, totalWidth } from '../doc/xsect
 import { HitIndex, type Pick } from './hit';
 import { PlanView } from './view2d';
 import {
-  anchorSel, buildAsset, cursor, pointer, docVersion, dpRegionsOn, terrainView, hover, lineLayer, mode, penClass, penLift, readOnly, saveSettings, select, selection, settings, stale3d, status, studio, studioLevel, studioLook, studioSel, studioTool, toast, tool, xray, zoomScale,
+  anchorSel, buildAsset, cursor, pointer, docVersion, dpRegionsOn, terrainView, hover, lineLayer, mode, modeGoal, penClass, penLift, readOnly, saveSettings, select, selection, settings, stale3d, status, studio, studioLevel, studioLook, studioSel, studioTool, toast, tool, xray, zoomScale,
   type Sel, type Tool,
 } from './state';
 import { RoadTool, type SnapResult } from './roadtool';
@@ -55,6 +56,8 @@ export interface AppApi {
   region: { id: string; bounds: [number, number, number, number] } | null;
   /** latitude, longitude of a point in map metres */
   toLatLon(x: number, z: number): [number, number];
+  /** save in this browser now */
+  keep(): Promise<void>;
   newMap(): void;
   /** back to the start menu */
   home(): Promise<void>;
@@ -246,7 +249,7 @@ export class Editor {
     const p = this.controls.pick(cx, cy) ?? this.controls.pickAtHeight(cx, cy, this.controls.focus.y);
     if (!p) return this.centre;
     const d = this.engine.camera.position.distanceTo(p);
-    this.ppm3 = this.view.h / (2 * Math.max(1, d) * Math.tan((this.engine.camera.fov * Math.PI) / 360));
+    this.ppm3 = this.view.h / (2 * Math.max(1, d) * Math.tan((this.controls.lens * Math.PI) / 360));
     return [p.x, p.z];
   }
 
@@ -297,22 +300,61 @@ export class Editor {
 
   // ---------------- view ----------------
 
-  setMode(m: '2d' | '3d') {
+  /** the angle the 3D view was left at */
+  private angle = { yaw: 0.35, pitch: 0.75 };
+
+  /**
+   * Between the plan and 3D in one move: the city tips up out of the plan, or lies down into it, about the point in
+   * the middle and at the same scale; 3D comes back at the angle it was left. `now`: no move (the caller sets the view).
+   */
+  setMode(m: '2d' | '3d', now = false) {
+    if (now) { modeGoal.value = m; this.controls.snap(); this.swapMode(m); return; }
+    if (modeGoal.value === m) return;
+    modeGoal.value = m;
+    const c = this.controls, tan = Math.tan((c.lens * Math.PI) / 360);
+    if (m === '2d') {
+      const f = c.focus, scale = Math.min(this.view.maxScale, Math.max(this.view.minScale, this.view.h / (2 * c.currentDist * tan)));
+      // (turned round while still tipping up: that angle isn't one anybody chose)
+      if (!c.flying) this.angle = { yaw: c.yaw, pitch: Math.min(c.pitch, 1.45) };
+      c.glide({ x: f.x, y: f.y, z: f.z, yaw: 0, pitch: TOP, dist: this.view.h / scale / (2 * tan) }, 1, 0.6, () => {
+        this.engine.crossfade(() => this.swapMode('2d'));
+      });
+      return;
+    }
+    const up = () => { if (modeGoal.value === '3d') c.glide({ ...this.angle, dist: Math.min(c.maxDist, Math.max(c.minDist, c.currentDist)) }, 0, 0.75); };
+    if (mode.value === '2d') {
+      const x = this.view.cx, z = this.view.cz;
+      this.engine.crossfade(() => {
+        this.swapMode('3d');
+        const y = this.hf.sampleSurface(x, z), dist = this.view.h / this.view.scale / (2 * tan);
+        // where the move ends is drawn first, under the still: what it needs is loaded before anything moves
+        c.place({ ...this.angle, x, z, y, dist: Math.min(c.maxDist, Math.max(c.minDist, dist)) });
+        this.engine.updateShadows(c.focus, Math.min(2600, Math.max(160, dist * 1.1)), true);
+        this.world.frame(c.eye, c.focus);
+        this.engine.render();
+        c.place({ x, z, y, yaw: 0, pitch: TOP, dist }, 1);
+        c.glide({}, 1, Infinity); // (held till the still has faded: a moving view under it would show double)
+      }, up);
+    } else up();
+  }
+
+  private swapMode(m: '2d' | '3d') {
     if (mode.value === m) return;
+    this.view.stop(); // (or it would carry on when the plan comes back)
     if (m === '3d') {
       // fly from straight above the plan view down to an angled view of the same place
       this.world.sync();
       stale3d.value = false;
       const c = this.controls;
       const viewH = this.view.h / this.view.scale;
-      const dist = Math.min(c.maxDist, Math.max(c.minDist, viewH / 2 / Math.tan((this.engine.camera.fov * Math.PI) / 360)));
+      const dist = Math.min(c.maxDist, Math.max(c.minDist, viewH / 2 / Math.tan((c.lens * Math.PI) / 360)));
       c.target.set(this.view.cx, this.hf.sampleSurface(this.view.cx, this.view.cz), this.view.cz);
       c.yaw = 0; c.pitch = 1.5; c.dist = dist; c.snap();
       c.pitch = 0.75; c.yaw = 0.35; c.dist = dist * 0.7;
       this.engine.setPlan(false); this.world.setPlan(false);
     } else {
       const c = this.controls, f = c.focus;
-      const viewH = 2 * c.currentDist * Math.tan((this.engine.camera.fov * Math.PI) / 360);
+      const viewH = 2 * c.currentDist * Math.tan((c.lens * Math.PI) / 360);
       this.view.cx = f.x; this.view.cz = f.z;
       this.view.scale = Math.min(this.view.maxScale, Math.max(this.view.minScale, this.view.h / viewH));
       this.view.apply();
@@ -335,6 +377,18 @@ export class Editor {
 
   // ---------------- Site Studio ----------------
 
+  /** Open a plot in UrbanPlan Pro: its outline, roads and buildings go with it, and the map is saved first. */
+  async openPro(id: Id) {
+    const o = this.doc.get<'plot'>(id), r = this.plot.report(id);
+    if (!o || !r) { toast('This plot can’t be read. Draw it again.', 'warn'); return; }
+    const roads = r.roads.flatMap((x) => { const g = this.C.geo(x.id); return g ? [{ today: x.today, dp: x.dp, pts: g.pts }] : []; });
+    try {
+      sendPlot(toProject(o, r, roads, { map: this.doc.meta.id, region: this.app.region?.id ?? '', latLon: (x, z) => this.app.toLatLon(x, z) }));
+      await this.app.keep();
+    } catch (e) { console.error(e); toast('Couldn’t pass the plot to UrbanPlan Pro: this browser’s storage is full or off.', 'error'); return; }
+    location.href = `${import.meta.env.BASE_URL}pro/?new=map`;
+  }
+
   /** Open a plot in Site Studio: the plan on the left, the 3D view of it on the right. */
   openStudio(id: Id) {
     const o = this.doc.get<'plot'>(id);
@@ -344,7 +398,7 @@ export class Editor {
     studioSel.value = null; studioTool.value = 'select'; studioLevel.value = -1;
     studio.value = id;
     this.rebuildPlots();
-    this.setMode('3d');
+    this.setMode('3d', true);
     // the map's chrome goes; the 3D view fills the stage, its centre moved right of the studio's panel
     document.body.classList.add('studio-on');
     this.engine.shiftX = Math.min(780, window.innerWidth * 0.52) / 2;
@@ -471,16 +525,18 @@ export class Editor {
     return [e.clientX - r.left, e.clientY - r.top];
   }
 
-  private wheel(e: WheelEvent) {
+  wheel(e: WheelEvent) {
     e.preventDefault();
-    if (mode.value === '3d') { this.controls.wheel(e); return; }
+    const is3d = mode.value === '3d';
     const [sx, sy] = this.local(e);
     const px = e.deltaMode === 1 ? 33 : 1;
     // trackpads: two-finger scroll pans, pinch (ctrl) zooms; mouse wheels zoom (or pan, per settings)
     const trackpadPan = !e.ctrlKey && e.deltaMode === 0 && (Math.abs(e.deltaX) > 0 || !Number.isInteger(e.deltaY));
     if (trackpadPan || (settings.value.wheel === 'pan' && !e.ctrlKey) || e.shiftKey) {
-      this.view.pan(-(e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * px, e.shiftKey && !e.deltaX ? 0 : -e.deltaY * px);
-    } else {
+      const dx = -(e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * px, dy = e.shiftKey && !e.deltaX ? 0 : -e.deltaY * px;
+      if (is3d) { this.controls.panBy(dx, dy); return; }
+      this.view.pan(dx, dy);
+    } else if (is3d) { this.controls.wheel(e); return; } else {
       this.view.zoomAt(sx, sy, Math.exp(-e.deltaY * px * (e.ctrlKey ? 0.01 : 0.0015)));
     }
     zoomScale.value = this.view.scale;
@@ -493,6 +549,8 @@ export class Editor {
     this.overlay.setPointerCapture(e.pointerId);
     this.mouse = s;
     const is3d = mode.value === '3d';
+    // a second finger on the 3D view: pinch, turn and slide
+    if (is3d && e.pointerType === 'touch' && this.controls.dragging) { this.controls.beginDrag(e, 'pan'); return; }
     if (tool.value === 'terrain' && e.button === 2 && !this.spaceDown && (settings.value.terrainOp === 'shift' || settings.value.terrainOp === 'level')) {
       const n = ++dragSeq;
       if (this.terra.down(w, 2, e.altKey, n)) { if (this.terra.stroke) this.drag = { kind: 'terrain', n }; return; }
@@ -500,8 +558,8 @@ export class Editor {
     if (e.button === 1 || e.button === 2 || this.spaceDown || tool.value === 'hand' || (is3d && e.button === 0 && e.altKey && tool.value !== 'pen')) {
       this.drag = { kind: 'pan', last: s, start: s, right: e.button === 2 };
       // 3D: right / Alt drag orbits, middle / Space / hand pans
-      if (is3d) { this.controls.beginDrag(e, e.button === 2 || e.altKey ? 'rotate' : 'pan'); return; }
       this.overlay.style.cursor = 'grabbing';
+      if (is3d) { this.controls.beginDrag(e, e.button === 2 || e.altKey ? 'rotate' : 'pan'); return; }
       return;
     }
     if (e.button !== 0) return;
@@ -549,9 +607,15 @@ export class Editor {
         }
       }
     }
-    const p = this.pickAt(w[0], w[1]);
+    const p = is3d ? this.pick3d(e.clientX, e.clientY) : this.pickAt(w[0], w[1]);
+    if (is3d && !e.shiftKey) {
+      // 3D: a drag moves the view, whatever it starts on, unless that's selected already and can be dragged;
+      // a click (a press that stays put) selects (click3d)
+      const mine = p && selection.value.some((x) => x.id === this.selFor(p, false).id || x.id === p.id);
+      const editable = mine && !readOnly.value && (p.kind === 'junction' || p.kind === 'line' || (p.kind === 'section' && t === 'select'));
+      if (!editable) { this.overlay.style.cursor = 'grabbing'; this.controls.beginDrag(e, 'pan'); return; }
+    }
     if (!p) {
-      // 3D: dragging empty ground moves the camera (a click there clears the selection)
       if (is3d) { this.controls.beginDrag(e, 'pan'); return; }
       this.drag = { kind: 'marquee', a: w, b: w, add: e.shiftKey, deep: e.altKey || e.ctrlKey || e.metaKey };
       return;
@@ -576,6 +640,8 @@ export class Editor {
 
   private move(e: PointerEvent) {
     const s = this.local(e);
+    // the camera has the pointer: nothing to pick or hover until it's let go
+    if (mode.value === '3d' && this.controls.dragging) { this.mouse = s; if (this.drag?.kind === 'pan') this.drag.last = s; if (hover.value) hover.value = null; return; }
     const w = this.toWorld(...s);
     this.mouse = s;
     cursor.value = w;
@@ -691,8 +757,11 @@ export class Editor {
     if (t === 'pen') { this.finishPen(); return; }
     if (t === 'line') { this.finishLine(); return; }
     if (t === 'route' || t === 'area') { this.at.finish(); return; }
-    const p = this.pickAt(w[0], w[1]);
-    if (p?.kind === 'plot' && t === 'select' && !studio.value) { this.openStudio(p.id); return; }
+    const is3d = mode.value === '3d';
+    const p = is3d ? this.pick3d(e.clientX, e.clientY) : this.pickAt(w[0], w[1]);
+    // 3D: open ground or a building comes closer
+    if (is3d && (!p || p.kind === 'building')) { this.controls.zoomAt(e.clientX, e.clientY, 0.45); return; }
+    if (p?.kind === 'plot' && t === 'select' && !studio.value) { void this.openPro(p.id); return; }
     if (t === 'direct' && p && (p.kind === 'section' || p.kind === 'line')) { this.insertAnchor(p, w); return; }
     if (p?.kind === 'section') {
       const cur = selection.value;
@@ -739,7 +808,7 @@ export class Editor {
     const h = this.handleAt(s);
     this.overlay.style.cursor = h ? (h.kind === 'width' ? 'ew-resize' : 'move') : this.baseCursor();
     if (h) { hover.value = null; return; }
-    const p = this.pickAt(w[0], w[1]);
+    const p = mode.value === '3d' && e ? this.pick3d(e.clientX, e.clientY) : this.pickAt(w[0], w[1]);
     const next = p ? this.selFor(p, false) : null;
     if (next?.id !== hover.value?.id) hover.value = next;
     this.dpHover = p?.kind === 'region' ? this.dpr.get(p.id) ?? null : null;
@@ -1074,14 +1143,27 @@ export class Editor {
 
   private click3d(cx: number, cy: number) {
     if (tool.value !== 'select' && tool.value !== 'direct') return;
-    const p = this.controls.pick(cx, cy);
-    const k = p ? this.pickAt(p.x, p.z) : null;
+    const k = this.pick3d(cx, cy);
     select(k ? [this.selFor(k, false)] : []);
   }
 
+  /** What's under the pointer in 3D: the building in front, or what lies on the ground there. */
+  private pick3d(cx: number, cy: number): Pick | null {
+    const r = this.controls.ray(cx, cy), o = r.origin.clone(), d = r.direction.clone();
+    const g = this.controls.pick(cx, cy);
+    const b = this.canPick('building') ? this.world.rayBuilding(o, d, g ? g.distanceTo(o) : 20000) : null;
+    if (b) return { kind: 'building', id: b.id, d: 0 };
+    return g ? this.pickAt(g.x, g.z) : null;
+  }
+
+  /** What's under a point on screen, and where that is on the ground, in either view (the viewer). */
+  under(cx: number, cy: number): { p: Pick | null; at: [number, number] } {
+    const r = this.overlay.getBoundingClientRect(), at = this.toWorld(cx - r.left, cy - r.top);
+    return { p: mode.value === '3d' ? this.pick3d(cx, cy) : this.pickAt(at[0], at[1]), at };
+  }
+
   private hover3d(cx: number, cy: number) {
-    const p = this.controls.pick(cx, cy);
-    const k = p ? this.pickAt(p.x, p.z) : null;
+    const k = this.pick3d(cx, cy);
     const next = k ? this.selFor(k, false) : null;
     if (next?.id !== hover.value?.id) { hover.value = next; this.overlayDirty = true; }
   }

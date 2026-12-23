@@ -342,16 +342,16 @@ export function buildRail(tile: TileData, hf: Heightfield, roadCenters: { pts: F
     const anyElevated = Array.from(ys).some((y, k) => y - gs[k] > 2.5);
     // half width: from the asset's formation, else a double-track viaduct when the twin was merged in
     const w = railHalfWidth(r, paired[i]);
-    const bedCol = rgbHex(anyElevated || r.metro ? 0x9a958c : 0x7a6a58);
-    const wallCol = rgbHex(anyElevated ? 0xa8a49b : 0x6f6253);
+    const bedCol = rgbHex(anyElevated || r.metro ? 0xc4c4c2 : 0xb4b2ae);
+    const wallCol = rgbHex(anyElevated ? 0xcbcbc9 : 0xaaa8a4);
     strip(ballast, RS, -w, w, (k) => ys[k], bedCol);
     const bottom = (k: number) => (elevated(k) ? ys[k] - 1.6 : Math.min(gs[k], ys[k] - 0.3) - 0.3);
     sideWall(structure, RS, w, bottom, (k) => ys[k], wallCol);
     sideWall(structure, RS, -w, bottom, (k) => ys[k], wallCol);
     if (anyElevated) {
-      strip(structure, RS, w, -w, (k) => (elevated(k) ? ys[k] - 1.6 : gs[k] - 0.3), rgbHex(0x8e8a82)); // underside
-      sideWall(structure, RS, w, (k) => ys[k], (k) => ys[k] + (elevated(k) ? 1.1 : 0), rgbHex(0xb0aca3));
-      sideWall(structure, RS, -w, (k) => ys[k], (k) => ys[k] + (elevated(k) ? 1.1 : 0), rgbHex(0xb0aca3));
+      strip(structure, RS, w, -w, (k) => (elevated(k) ? ys[k] - 1.6 : gs[k] - 0.3), rgbHex(0xa9a9a7)); // underside
+      sideWall(structure, RS, w, (k) => ys[k], (k) => ys[k] + (elevated(k) ? 1.1 : 0), rgbHex(0xd2d2d0));
+      sideWall(structure, RS, -w, (k) => ys[k], (k) => ys[k] + (elevated(k) ? 1.1 : 0), rgbHex(0xd2d2d0));
     }
     const nt = r.tracks ?? (paired[i] ? 2 : 1), tc = r.tc ?? 4.4, hg = (r.gauge ?? 1.676) / 2;
     for (let t = 0; t < nt; t++) {
@@ -368,8 +368,8 @@ export function buildRail(tile: TileData, hf: Heightfield, roadCenters: { pts: F
         const x = RS.pts[k * 2], z = RS.pts[k * 2 + 1];
         const yaw = Math.atan2(-RS.nor[k * 2], RS.nor[k * 2 + 1]);
         const top = ys[k] - 1.6;
-        structure.box(x, z, gs[k] - 1, top - 0.7, 1.8, paired[i] || (r.tracks ?? 1) > 1 ? 2.2 : r.metro ? 2.0 : 1.6, yaw, rgbHex(0xa8a49b));
-        structure.box(x, z, top - 0.7, top, 2.2, w * 2 * 0.9, yaw, rgbHex(0x9a968d));
+        structure.box(x, z, gs[k] - 1, top - 0.7, 1.8, paired[i] || (r.tracks ?? 1) > 1 ? 2.2 : r.metro ? 2.0 : 1.6, yaw, rgbHex(0xcbcbc9));
+        structure.box(x, z, top - 0.7, top, 2.2, w * 2 * 0.9, yaw, rgbHex(0xbdbdbb));
       }
     }
   });

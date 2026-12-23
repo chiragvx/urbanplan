@@ -98,7 +98,7 @@ export function route(ctx: CanvasRenderingContext2D, pts: number[], a: AssetDef,
     }
     case 'channel': {
       const top = channelTop(p), outer = top + p.banks[0] + p.banks[1];
-      if (outer > top + 0.1) band(outer, p.road ? '#cfc6b4' : '#b9c7a2', 0.85);
+      if (outer > top + 0.1) band(outer, p.road ? '#c8c8c6' : '#b9c7a2', 0.85);
       band(top, p.lined ? '#a9b4bd' : '#8a9a6a', 0.9);
       band(Math.max(0.6, top - 2 * p.slope * p.freeboard - 0.4), '#4f9bd1', 0.95);
       return;

@@ -9,7 +9,7 @@ import { thumb } from '../assets/thumb';
 import { NumberField, Icon } from './components';
 
 export const PART_COLOR: Record<PartKind, string> = {
-  lane: '#55595f', bus: '#8a4c45', cycle: '#4f7f57', parking: '#6a6e74', shoulder: '#62666b', median: '#a49c8c', sidewalk: '#cfc6b4', planter: '#7ea05a',
+  lane: '#55595f', bus: '#8a4c45', cycle: '#4f7f57', parking: '#6a6e74', shoulder: '#62666b', median: '#9c9c9a', sidewalk: '#c8c8c6', planter: '#7ea05a',
 };
 const KINDS: PartKind[] = ['lane', 'bus', 'cycle', 'parking', 'shoulder', 'median', 'sidewalk', 'planter'];
 let dragSeq = 0;

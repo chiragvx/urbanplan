@@ -14,7 +14,7 @@ const TEMPLATE = /^templates\/([a-z0-9-]+)\/$/, RULES = /^coverage\/([a-z0-9-]+)
 export function viewOf(path: string): View | null {
   switch (path) {
     case '': return () => import('./Landing').then((m) => el(m.Landing, {}));
-    case 'app/': return null;
+    case 'app/': case 'map/': return null;
     case '404': return () => import('./NotFound').then((m) => el(m.NotFound, {}));
     case 'pricing/': return () => import('./Pricing').then((m) => el(m.Pricing, {}));
     case 'guides/': return () => import('./Guide').then((m) => el(m.GuidesIndex, {}));

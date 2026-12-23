@@ -207,7 +207,7 @@ export function polyDist(pts: number[], x: number, z: number): number {
   return best;
 }
 
-export function inRing(r: number[], x: number, z: number) {
+export function inRing(r: ArrayLike<number>, x: number, z: number) {
   let c = false;
   const n = r.length / 2;
   for (let i = 0, j = n - 1; i < n; j = i++) {

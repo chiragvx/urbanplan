@@ -4,20 +4,21 @@
 import { cloudOn, cloudState } from '../app/cloud';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
-  cursor, dialog, docVersion, dpRegionsOn, terrainView, mode, paletteOpen, pointer, readOnly, selection, stale3d, status, toasts, tool, xray, zoomScale, accuracyView, select, osmCompare,
+  cursor, dialog, docVersion, dpRegionsOn, terrainView, mode, paletteOpen, pointer, readOnly, selection, stale3d, status, tool, xray, zoomScale, accuracyView, select, osmCompare,
 } from '../editor/state';
 import { COMMANDS, type Command } from '../editor/commands';
 import { ui } from './ctx';
 import { Icon, Menu, prettyKeys } from './components';
 import { CLASS_LABEL } from '../doc/types';
 import { allAssets, CATEGORIES, sizeLabel, uiCategory, type Category } from '../assets';
-import { buildCat, buildOpen } from '../editor/state';
+import { buildCat, buildOpen, modeGoal } from '../editor/state';
 import { paletteVisible, revealAsset } from './BuildPalette';
 import { DRAW_TOOLS, drawingCategory, howTo } from './DrawStrip';
 import './hovercard';
 import './chrome.css';
 import { dark, toggleTheme } from './theme';
 import { AccountButton } from './account';
+import { Dither } from '../theme/Dither';
 import { fmtVol } from '../editor/terraintool';
 import type { Tool } from '../editor/state';
 
@@ -124,7 +125,7 @@ export function Dock() {
       <div class="bar bar3">
         <div class="bar-l">
         <div class="mapcard">
-          <Menu class="logo-menu" title="Map: new, open, save, export, publish" label={<span class="logo-badge" aria-label="Map menu">UP</span>} items={[
+          <Menu class="logo-menu" title="Map: new, open, save, export, publish" label={<span class="logo-badge" role="img" aria-label="Map menu"><Dither field="mark" cell={2} class="mark" /></span>} items={[
             item('file.home'), 'sep', item('file.new'), item('file.open'), 'sep', item('file.save'), item('file.saveas'), item('file.download'), ...(cloudOn() ? [item('file.versions')] : []), 'sep', item('file.export'), item('file.publish'), 'sep', item('file.settings'), item('help.tour'), item('help.keys'), item('help.about'),
           ]} />
           <div class="mapcard-text">
@@ -155,8 +156,8 @@ export function Dock() {
         <div class="bb-tools">{TOOLS.map(toolBtn)}</div>
         <button class="bb-btn" aria-label="Search and commands" title="Search roads, places, things to build, commands (Ctrl+K)" onClick={() => { paletteOpen.value = true; }}><Icon.search size={18} /></button>
         <div class="seg bb-mode">
-          <button class={mode.value === '2d' ? 'on' : ''} onClick={() => ui.E.setMode('2d')} title="2D plan (Tab)">2D</button>
-          <button class={mode.value === '3d' ? 'on' : ''} onClick={() => ui.E.setMode('3d')} title={`3D view (Tab)${stale3d.value && mode.value === '2d' ? ': refreshes when opened' : ''}`}>3D{stale3d.value && mode.value === '2d' ? <i class="dot own" /> : null}</button>
+          <button class={modeGoal.value === '2d' ? 'on' : ''} onClick={() => ui.E.setMode('2d')} title="2D plan (Tab)">2D</button>
+          <button class={modeGoal.value === '3d' ? 'on' : ''} onClick={() => ui.E.setMode('3d')} title={`3D view (Tab)${stale3d.value && mode.value === '2d' ? ': refreshes when opened' : ''}`}>3D{stale3d.value && mode.value === '2d' ? <i class="dot own" /> : null}</button>
         </div>
         {ro
           ? <button class="primary" onClick={() => ui.app.fork()}>Edit a copy</button>
@@ -227,16 +228,6 @@ export function ReadOnlyBanner() {
     <div class="banner">
       Viewing <b>{m.name}</b>{m.author ? <> by <b>{m.author}</b></> : null}{m.description ? ` — ${m.description}` : ''}
       <button class="primary" onClick={() => ui.app.fork()}>Edit a copy</button>
-    </div>
-  );
-}
-
-export function Toasts() {
-  return (
-    <div class="toasts">
-      {toasts.value.map((t) => (
-        <div key={t.id} class={`toast ${t.kind}`}>{t.text}{t.action && <button onClick={t.action.run}>{t.action.label}</button>}</div>
-      ))}
     </div>
   );
 }

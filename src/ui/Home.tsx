@@ -3,29 +3,18 @@
 // city (?region=…).
 import { useEffect, useState } from 'preact/hooks';
 import { gallery, local, pickFile, type LocalMap, type Published } from '../app/storage';
+import { cities, cityOf, type CityEntry } from '../app/cities';
 import { parse } from '../doc/format';
 import { saveSettings, settings } from '../editor/state';
 import { Icon } from './components';
 import { STANDARDS, standardFor, type StandardId } from '../assets/roadmodel';
 import { AccountButton } from './account';
+import { Dither } from '../theme/Dither';
 import { session } from '../auth/auth';
 import './hovercard';
 import { deleteProject, listProjects, saveProject, type Project } from '../app/cloud';
 
-export interface CityEntry {
-  id: string; name: string; city: string; state: string; about: string; legacy: string[];
-  counts: { sections: number; roads: number; buildings: number }; km2: number; baked: string;
-}
-
 const BASE = import.meta.env.BASE_URL;
-
-/** The cities baked into this site (public/regions/index.json). */
-export async function cities(): Promise<CityEntry[]> {
-  try { const r = await fetch(`${BASE}regions/index.json`, { cache: 'no-cache' }); return r.ok ? (await r.json()).regions ?? [] : []; } catch { return []; }
-}
-
-/** The city a map was made on: its own id, or the city that took over the tile it was made on. */
-export const cityOf = (list: CityEntry[], tile: string) => list.find((c) => c.id === tile || c.legacy.includes(tile));
 
 const go = (q: Record<string, string>) => { location.href = `${BASE}app/?${new URLSearchParams(q)}`; };
 
@@ -110,7 +99,7 @@ export function Home() {
   return (
     <div class="home">
       <header class="home-top">
-        <a class="logo" href={BASE} title="UrbanPlan website">Urban<span>Plan</span></a>
+        <a class="logo" href={BASE} title="UrbanPlan website"><Dither field="mark" cell={2} class="mark" />UrbanPlan</a>
         <span class="spacer" />
         <AccountButton />
         <button class="sq" aria-label={dark ? 'Light theme' : 'Dark theme'} title={dark ? 'Light theme' : 'Dark theme'} onClick={flipTheme}>{dark ? <Icon.sun size={16} /> : <Icon.moon size={16} />}</button>

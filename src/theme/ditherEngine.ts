@@ -41,10 +41,17 @@ const live = new Set<Live>();
 let raf = 0, last = 0;
 const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const known = new Map<string, number[]>();
+/** A colour as r, g, b. Read once each, off a canvas kept in memory: reading one back from the graphics card waits for
+ *  everything it's drawing, and held up the 3D view for a few frames each time. */
 function rgb(css: string): number[] {
-  const x = document.createElement('canvas').getContext('2d')!;
+  const had = known.get(css);
+  if (had) return had;
+  const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   x.fillStyle = '#000'; x.fillStyle = css; x.fillRect(0, 0, 1, 1);
-  const d = x.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2]];
+  const d = x.getImageData(0, 0, 1, 1).data, c = [d[0], d[1], d[2]];
+  known.set(css, c);
+  return c;
 }
 function colours(o: Live): [number[], number[]] {
   // (the canvas's own --up-ink and --up-paper, refreshed now and then so a theme change follows)

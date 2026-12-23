@@ -25,6 +25,8 @@ import { presetOf } from './design';
 import { CITIES, DEFAULT_PROJECT, framed, framingOf, outline, plotUseOf, roadLines, sold, targetOf, type ProProject } from './project';
 import { listPro, listSharedPro, openPro, savePro, toText, type CloudRef } from './cloud';
 import { addMember, anchorsOff, EMAIL, joinProject, members as listMembers, NotSetUp, projectLink, removeMember, sendInvite, type Member } from './team';
+import { readGround } from './plotOps';
+import { keepPlot, keptPlot, mapLink, samePlot, takePlot, type Handoff } from '../suite/mapPlot';
 import { clearLocalNotes, cloudNotes, countsByThing, localNotes, mine as mineNote, threads, useNotes, type Note } from './comments';
 import { CommentLayer, CommentList } from './commentPins';
 import { Outline } from './outline';
@@ -257,6 +259,13 @@ function App() {
       if (site) { fresh(projectOf(site, sitePrices())); land('brief'); fitSoon(); return; }
     }
     // (a design system from the builder: the sample in it, on its Design step)
+    // (a plot from the city map: the project it was last worked on in, or a new one with what the map has on it)
+    if (start === 'map') {
+      const h = takePlot();
+      history.replaceState(null, '', '?local');
+      if (h) { openPlot(h); return; }
+      if (localStorage.getItem(KEY) !== null) return; // (reloaded: the project is already here)
+    }
     const dsId = new URLSearchParams(location.search).get('ds');
     if (dsId) {
       void designLibrary.get(dsId).then((s) => { fresh({ ...DEFAULT_PROJECT, city, ...(s ? { custom: s.ds, style: presetOf(s.ds.id).id } : {}) }); land('design'); setDialog('look'); });
@@ -275,6 +284,24 @@ function App() {
   const locked = readOnly || viewer || phone;
   const roRef = useRef(false); roRef.current = locked;
   const fresh = (n: ProProject = { ...DEFAULT_PROJECT, blank: true }) => { clearLocalNotes(); replace(n); setRef(null); lastSaved.current = ''; setDialog(null); history.replaceState(null, '', '?local'); };
+  /** Open a plot sent from the city map. */
+  const openPlot = (h: Handoff) => {
+    const f = h.project.fromMap!, before = localStorage.getItem(KEY) === null || p.blank ? null : { p, ref };
+    const kept = samePlot(p.fromMap, f) ? { p, ref } : keptPlot(f);
+    if (kept) {
+      if (!samePlot(p.fromMap, f)) { fresh(kept.p); setRef(kept.ref); lastSaved.current = kept.ref ? toText(kept.p) : ''; }
+      land('design'); fitSoon();
+      // (redrawn on the map since: the user's call, as the scheme may no longer fit)
+      if (kept.p.fromMap?.sig !== f.sig) toast('This plot was redrawn on the map since.', { act: { label: 'Use the new outline', run: () => { const x = h.project; tx.once({ shape: x.shape, ring: x.ring, edgeRoads: x.edgeRoads, at: x.at, fromMap: x.fromMap }); fitSoon(); } } });
+      return;
+    }
+    fresh(h.project); land('design'); fitSoon();
+    // the ground read off the city's terrain, as for a plot found by its survey number
+    if (h.project.at) void readGround(h.project, h.project.at, h.project.ring!).then((g) => { if ('change' in g && samePlot(pRef.current.fromMap, f)) setP((x) => { const n = { ...x, levels: g.change.levels }; store.set(KEY, n); return n; }); });
+    if (h.left.length) toast(`${h.project.name} is here from the map. Not carried over: ${h.left.join(', ')}.`);
+    else if (before && !before.p.fromMap && !before.ref) toast('Your earlier project was put aside.', { act: { label: 'Go back to it', run: () => { fresh(before.p); fitSoon(); } } });
+  };
+  useEffect(() => { if (!locked) keepPlot(p, ref); }, [p, ref]);
   useEffect(() => {
     if (!user || locked) { setCloud({ s: 'local' }); return; }
     const text = toText(p);
@@ -708,6 +735,7 @@ function App() {
       <header class="top">
         <a class="logo" href={`${BASE}dashboard/`} aria-label="Your dashboard"><Dither field="mark" cell={2} class="mark" />UrbanPlan</a>
         <b class="chip">Pro</b>
+        {!phone && mapLink(BASE, p) && <Btn kind="quiet" icon="road" href={mapLink(BASE, p)!} title="Back to this plot on the city map">Map</Btn>}
         <label class="pname"><input value={p.name} aria-label="Project name" readOnly={locked} onChange={(ev) => up({ name: (ev.target as HTMLInputElement).value.trim() || 'Untitled project' })} /><Icon n="edit" size={14} /></label>
         <ProjectMenu user={!!user} current={ref?.id ?? null} open={(id) => void openId(id)} fresh={phone ? undefined : () => fresh()} />
         {!phone && <OptionMenu p={p} acts={locked ? null : optionActs} />}
