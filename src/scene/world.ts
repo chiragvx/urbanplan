@@ -29,6 +29,7 @@ import { ChunkSet, type ChunkItem } from './chunks';
 import { releaseAfterUpload } from '../render/release';
 import { buildStations, type Station } from '../build/station';
 import { buildRailStations, onPlatform } from '../build/railstation';
+import { airfieldCover, buildAirfield, inOutline, type Airport, type Cover } from '../build/airfield';
 import { buildAssets3d, carves, stampChannel, type AssetItem } from '../build/assets3d';
 import { assetOf, lineShape } from '../assets';
 import type { Graphics } from '../render/engine';
@@ -87,6 +88,8 @@ export class World {
   water!: THREE.Mesh;
   rail = new THREE.Group();
   metro = new THREE.Group();
+  /** airports, a group each (made when the window first reaches one) */
+  airfields = new THREE.Group();
   trees = new THREE.Group();
   utilities = new THREE.Group();
   /** pond water surfaces (terraforming) */
@@ -152,7 +155,7 @@ export class World {
     this.stationMat = new THREE.MeshLambertNodeMaterial();
     this.stationMat.colorNode = mix(vertexColor().rgb, vertexColor().rgb.mul(DARK.station), planDark);
     scene.add(this.root);
-    this.root.add(this.rail, this.metro, this.trees, this.utilities, this.ponds, this.assets, this.plots);
+    this.root.add(this.rail, this.metro, this.airfields, this.trees, this.utilities, this.ponds, this.assets, this.plots);
   }
 
   /** Initial build of everything (after compiler.full()). */
@@ -192,6 +195,7 @@ export class World {
 
     progress(0.85, 'Laying railway and metro…');
     this.buildRail();
+    this.buildAirfields();
     this.buildAssets();
     progress(0.9, 'Planting trees…');
     this.buildTrees();
@@ -285,6 +289,7 @@ export class World {
     this.water.geometry = buildWater(this.tile, this.hf);
     this.railDirty = false;
     this.buildRail();
+    this.buildAirfields();
     this.buildPonds();
     this.applyLayers();
     this.needsRender = true;
@@ -366,7 +371,7 @@ export class World {
   /** Everything that cuts or covers the terrain (TerrainHoles), in a region (all if omitted). */
   private holeStamps(box?: Region): Stamp[] {
     const items = box ? this.C.mesher.itemsIn(...box) : [...this.C.mesher.items.values()];
-    return [...items.flatMap((it) => it.stamps), ...this.trackStamps(), ...this.plotCover];
+    return [...items.flatMap((it) => it.stamps), ...this.trackStamps(), ...this.plotCover, ...this.airCover(box)];
   }
   /** the realistic plot's site works hide the terrain under them (its ground is draped on the terrain's surface) */
   private plotCover: Stamp[] = [];
@@ -398,6 +403,46 @@ export class World {
       const m = new THREE.Mesh(gb.build(), this.stationMat);
       m.castShadow = this.graphics === 'high'; m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.cast = true;
       group.add(m);
+    }
+  }
+
+  // ---------------- airports ----------------
+
+  /** the city's airports (fixed: from their own file, not the document) */
+  airports: Airport[] = [];
+  private covers: Cover[] | null = null;
+  /** Runways, taxiways and aprons over a rectangle: the terrain isn't drawn under them. */
+  private airCover(r: Region = this.gridRect()) {
+    return (this.covers ??= this.airports.flatMap(airfieldCover)).filter((c) => c.box[0] < r[2] && c.box[2] > r[0] && c.box[1] < r[3] && c.box[3] > r[1]);
+  }
+  private airMats = new Map<string, THREE.Material>();
+  private airfieldMat(k: string): THREE.Material {
+    const P = this.planM, M = this.M, on = { apron: 0, shoulder: -2, taxi: -3, runway: -5, paint: -8 }[k];
+    if (on === undefined) return this.plan ? P.concrete : this.stationMat;
+    // (one surface on another, centimetres apart: from far off the upper ones are pulled forward so they don't flicker; service roads, at -1, run over the aprons)
+    const id = `${k}${this.plan}`; let m = this.airMats.get(id);
+    if (!m) { m = (k === 'paint' ? (this.plan ? P.markings : M.markings) : this.plan ? P.asphalt : M.asphalt).clone(); m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = on; this.airMats.set(id, m); }
+    return m;
+  }
+  /** Those the window reaches, each built once and kept: they stand on their own level, not the terrain's. */
+  private buildAirfields() {
+    const w = this.gridRect();
+    for (const A of this.airports) {
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (let i = 0; i < A.ring.length; i += 2) { x0 = Math.min(x0, A.ring[i]); x1 = Math.max(x1, A.ring[i]); z0 = Math.min(z0, A.ring[i + 1]); z1 = Math.max(z1, A.ring[i + 1]); }
+      const here = x0 < w[2] && x1 > w[0] && z0 < w[3] && z1 > w[1];
+      let g = this.airfields.children.find((c) => c.userData.id === A.id);
+      if (g) { g.visible = here; continue; }
+      if (!here) continue;
+      g = new THREE.Group(); g.userData = { id: A.id, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.hypot(x1 - x0, z1 - z0) / 2 };
+      for (const [k, gb] of Object.entries(buildAirfield(A))) {
+        if (!gb.vertexCount) continue;
+        const m = new THREE.Mesh(gb.build(), this.airfieldMat(k));
+        m.userData = { k, cast: k === 'body' }; m.castShadow = k === 'body' && this.graphics === 'high'; m.receiveShadow = k !== 'paint'; m.matrixAutoUpdate = false;
+        if (k === 'paint') m.renderOrder = 1;
+        g.add(m);
+      }
+      this.airfields.add(g);
     }
   }
 
@@ -441,6 +486,7 @@ export class World {
 
   /** under a station's platforms and stairs */
   private atStation(x: number, z: number) {
+    if (this.airports.some((A) => inOutline(x, z, A.ring))) return true;
     return this.stations.some((s) => { const dx = x - s.x, dz = z - s.z; if (s.mode) return Math.abs(dx) < s.len && Math.abs(dz) < s.len && onPlatform(s, x, z); if (Math.abs(dx) > 130 || Math.abs(dz) > 130 || s.under) return false; const c = Math.cos(s.rot), n = Math.sin(s.rot); return Math.abs(dx * c + dz * n) < s.len / 2 + 4 && Math.abs(dz * c - dx * n) < 15; });
   }
 
@@ -898,6 +944,7 @@ export class World {
     this.water.material = on ? P.water : M.water;
     for (const c of this.ponds.children) (c as THREE.Mesh).material = on ? P.water : M.water;
     if (on) { this.roads.showAll(); this.paths.showAll(); this.buildings.showAll(); for (const t of this.terrain) { t.hi.visible = true; t.lo.visible = false; } }
+    for (const g of this.airfields.children) for (const c of g.children) (c as THREE.Mesh).material = this.airfieldMat(c.userData.k);
     this.applyLayers();
     this.needsRender = true;
   }
@@ -945,6 +992,7 @@ export class World {
     this.trees.visible = vis('trees') && !this.plan && this.exag === 1;
     this.rail.visible = vis('rail') && !this.plan;
     this.metro.visible = vis('metro') && !this.plan;
+    this.airfields.visible = true;
     for (const [layer, g] of this.assetLayers) g.visible = vis(layer) && !this.plan;
     // underground pipes: 3D only (2D draws them as vector lines)
     for (const L of this.doc.all('layer')) {
@@ -955,7 +1003,7 @@ export class World {
     }
     if (!this.detail) {
       for (const t of this.terrain) t.hi.visible = t.lo.visible = false;
-      for (const o of [this.water, this.skirt, this.ponds, this.roads.group, this.paths.group, this.buildings.group, this.trees, this.rail, this.metro, this.assets, this.utilities]) o.visible = false;
+      for (const o of [this.water, this.skirt, this.ponds, this.roads.group, this.paths.group, this.buildings.group, this.trees, this.rail, this.metro, this.airfields, this.assets, this.utilities]) o.visible = false;
     }
     this.needsRender = true;
   }
@@ -974,7 +1022,7 @@ export class World {
     this.roads.opts.concrete!.cast = high;
     this.roads.setShadows(true);
     for (const c of this.treeChunks.values()) { c.hi.castShadow = true; c.lo.castShadow = high; }
-    for (const grp of [this.rail, this.metro]) for (const m of grp.children) m.castShadow = high && !!m.userData.cast;
+    for (const grp of [this.rail, this.metro, ...this.airfields.children]) for (const m of grp.children) m.castShadow = high && !!m.userData.cast;
     this.needsRender = true;
   }
 
@@ -996,6 +1044,8 @@ export class World {
       const near = Math.hypot(c.cx - cam.x, c.cz - cam.z) - c.radius < D.terrainHi + camH * 0.5;
       c.hi.visible = near; c.lo.visible = !near;
     }
+    // fences, gates, masts and signs: close to an airport only
+    for (const g of this.airfields.children) for (const c of g.children) if (c.userData.k === 'fine') c.visible = Math.hypot(cam.x - g.userData.x, cam.z - g.userData.z) - g.userData.r + camH < 1800;
     for (const c of this.treeChunks.values()) {
       // (to the chunk's nearest edge, about: the trees beside the camera are always the modelled ones)
       const d = Math.max(0, Math.hypot(c.cx - cam.x, c.cz - cam.z) - CHUNK * 0.6);

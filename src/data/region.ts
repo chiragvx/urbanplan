@@ -23,6 +23,8 @@ export interface RegionManifest {
   metro?: boolean;
   /** it has railway.json.gz: railway stations, platforms and lines */
   railway?: boolean;
+  /** it has airport.json.gz: airports and their parts */
+  airports?: boolean;
 }
 
 export interface RegionGlobal { roads: Obj[]; lines: Obj[] }

@@ -5,10 +5,12 @@ import zlib from 'node:zlib';
 import * as PLACES from '../places/places.config';
 import type { SearchFile } from '../../src/search/find';
 import { plain } from '../../src/search/find';
+import { heart, type Airport, type Part } from '../../src/build/airfield';
 
 type Row = SearchFile['rows'][number];
 const gz = (f: string) => JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString('utf8'));
 const r0 = Math.round;
+const placeOf = (p: Part): [number, number] => (p.x !== undefined ? [p.x, p.z!] : heart(p.r!));
 const CONFIG: Record<string, PLACES.PlaceConfig[]> = { pune: PLACES.PUNE, mumbai: PLACES.MUMBAI };
 
 for (const { id } of JSON.parse(fs.readFileSync('public/regions/index.json', 'utf8')).regions as { id: string }[]) {
@@ -52,6 +54,9 @@ for (const { id } of JSON.parse(fs.readFileSync('public/regions/index.json', 'ut
     for (let i = stations.length - 1; i >= 0; i--) if (stations[i][1].startsWith('n') && !metroIds.has(stations[i][1]) && Math.hypot(stations[i][4] - m.x, stations[i][5] - m.z) < 1500 && [stations[i][2], ...stations[i][3]].some((n) => mine.has(bare(n)))) { for (const n of stations[i][3]) alt.add(n); stations.splice(i, 1); }
     stations.push([3, m.id, /terminus|csmt/i.test(m.name) ? m.name : `${m.name} Railway Station`, [...alt].filter((n) => n !== m.name), r0(m.x), r0(m.z), 300, '']);
   }
+  // airports, by all the names they go by (opening their card)
+  if (fs.existsSync(dir + 'airport.json.gz')) for (const a of gz(dir + 'airport.json.gz').airports as { id: string; name: string; full: string; iata?: string; icao: string; alt: string[]; x: number; z: number }[])
+    areas.push([0, `air:${a.id}`, a.name, [...new Set([a.full, ...a.alt, a.icao, 'Airport'])].filter((n) => n !== a.name), r0(a.x), r0(a.z), 3200, '']);
   if (id === 'pune') for (const a of JSON.parse(fs.readFileSync('src/site/dpreport/generated/areas.json', 'utf8')).areas) addArea(`d:${a.slug}`, a.name, [], a.lat, a.lon, 700);
 
   const near = (x: number, z: number) => {
@@ -122,6 +127,10 @@ for (const { id } of JSON.parse(fs.readFileSync('public/regions/index.json', 'ut
     if (l.some((o) => Math.hypot(o[4] - b.x, o[5] - b.z) < 200)) continue;
     const row: Row = [2, `w${b.id}`, b.name, [], r0(b.x * 10) / 10, r0(b.z * 10) / 10, r0(b.size), near(b.x, b.z)];
     l.push(row); named.set(b.name, l); buildings.push(row);
+  }
+  // an airport's own buildings: terminals, towers, hangars with a name
+  if (fs.existsSync(dir + 'airport.json.gz')) for (const a of gz(dir + 'airport.json.gz').airports as Airport[]) for (const p of a.parts) if (p.k === 'terminal' || p.k === 'tower' || (p.k === 'hangar' && p.name !== 'Hangar')) {
+    const [x, z] = placeOf(p); buildings.push([2, `air:${a.id}/${p.id}`, p.name, p.name.includes('Juhu') ? [] : [`${a.name} ${p.name}`], r0(x), r0(z), 300, a.name]);
   }
   const out: SearchFile = { v: 1, city: id, rev: M.fingerprint, rows: [...areas, ...roads, ...buildings, ...stops] };
   const buf = zlib.gzipSync(JSON.stringify(out), { level: 9 });

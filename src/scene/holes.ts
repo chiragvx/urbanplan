@@ -96,7 +96,7 @@ export class TerrainHoles {
           const ax = p[s], az = p[s + 1], bx = p[s + 2], bz = p[s + 3];
           const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
           const pad = hw + RANGE;
-          for (let j = gj(Math.min(az, bz) - pad); j <= gj(Math.max(az, bz) + pad); j++) for (let i = gi(Math.min(ax, bx) - pad); i <= gi(Math.max(ax, bx) + pad); i++) {
+          for (let j = Math.max(j0, gj(Math.min(az, bz) - pad)), J = Math.min(j1, gj(Math.max(az, bz) + pad)); j <= J; j++) for (let i = Math.max(i0, gi(Math.min(ax, bx) - pad)), I = Math.min(i1, gi(Math.max(ax, bx) + pad)); i <= I; i++) {
             const x = gx + i * RES, z = gz + j * RES;
             const out = beyond(x, z);
             if (out !== null) { put(i, j, out); continue; }
@@ -115,7 +115,7 @@ export class TerrainHoles {
       for (let s = 0; s <= last; s += 2) {
         const ax = p[s], az = p[s + 1], bx = p[s + 2], bz = p[s + 3];
         const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9, pad = c + RANGE;
-        for (let j = gj(Math.min(az, bz) - pad); j <= gj(Math.max(az, bz) + pad); j++) for (let i = gi(Math.min(ax, bx) - pad); i <= gi(Math.max(ax, bx) + pad); i++) {
+        for (let j = Math.max(j0, gj(Math.min(az, bz) - pad)), J = Math.min(j1, gj(Math.max(az, bz) + pad)); j <= J; j++) for (let i = Math.max(i0, gi(Math.min(ax, bx) - pad)), I = Math.min(i1, gi(Math.max(ax, bx) + pad)); i <= I; i++) {
           const x = gx + i * RES, z = gz + j * RES;
           const t = ((x - ax) * dx + (z - az) * dz) / L2;
           if ((s === 0 && t < 0) || (s === last && t > 1)) continue;
@@ -129,7 +129,7 @@ export class TerrainHoles {
       const m = r.length / 2;
       let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
       for (let k = 0; k < m; k++) { x0 = Math.min(x0, r[k * 2]); x1 = Math.max(x1, r[k * 2]); z0 = Math.min(z0, r[k * 2 + 1]); z1 = Math.max(z1, r[k * 2 + 1]); }
-      for (let j = gj(z0 - RANGE); j <= gj(z1 + RANGE); j++) for (let i = gi(x0 - RANGE); i <= gi(x1 + RANGE); i++) {
+      for (let j = Math.max(j0, gj(z0 - RANGE)), J = Math.min(j1, gj(z1 + RANGE)); j <= J; j++) for (let i = Math.max(i0, gi(x0 - RANGE)), I = Math.min(i1, gi(x1 + RANGE)); i <= I; i++) {
         const x = gx + i * RES, z = gz + j * RES;
         let best = Infinity, inside = false;
         for (let a = 0, b = m - 1; a < m; b = a++) {

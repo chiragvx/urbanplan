@@ -9,8 +9,8 @@ export const latin = (s) => /[a-z]/i.test(s);
 const XML = { '&amp;': '&', '&quot;': '"', '&apos;': "'", '&lt;': '<', '&gt;': '>' };
 const text = (s) => s.replace(/&(amp|quot|apos|lt|gt);/g, (m) => XML[m]).replace(/\u00a0/g, ' ').trim();
 
-/** Points, and the tagged nodes and ways to do with stations (`more`: a test for other ways to keep). */
-export function readRaw(raw, more = () => false) {
+/** Points, and the tagged nodes and ways to do with stations (`more`: a test for others to keep, `also`: text those carry). */
+export function readRaw(raw, more = () => false, also = null) {
   const pos = new Map(), nodes = new Map(), ways = new Map();
   for (const f of fs.readdirSync(raw).filter((n) => /^c_.*\.osm$/.test(n))) {
     let buf = '';
@@ -23,10 +23,10 @@ export function readRaw(raw, more = () => false) {
       buf = '';
       const eid = /id="(\d+)"/.exec(s)[1];
       if (node && !pos.has(eid)) { const la = / lat="([-\d.]+)"/.exec(s), lo = / lon="([-\d.]+)"/.exec(s); if (la) pos.set(eid, [+la[1], +lo[1]]); }
-      if (!/railway|public_transport|station|transportation|"bridge"/.test(s)) continue;
+      if (!/railway|public_transport|station|transportation|"bridge"/.test(s) && !also?.test(s)) continue;
       const tags = {};
       for (const m of s.matchAll(/<tag k="([^"]*)" v="([^"]*)"/g)) tags[m[1]] = text(m[2]);
-      if (node) { if (tags.railway || tags.public_transport) nodes.set(eid, { id: eid, tags }); }
+      if (node) { if (tags.railway || tags.public_transport || (also && more(tags))) nodes.set(eid, { id: eid, tags }); }
       else if (tags.railway || tags.public_transport || more(tags) || /station|transportation/.test(tags.building ?? '')) ways.set(eid, { id: eid, tags, nds: [...s.matchAll(/<nd ref="(\d+)"/g)].map((m) => m[1]) });
     }
   }

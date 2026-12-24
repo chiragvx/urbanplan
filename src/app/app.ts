@@ -12,6 +12,7 @@ import { RegionStream } from './stream';
 import { Overview } from '../scene/overview';
 import { Districts, type Spot } from '../editor/districts';
 import { Metro } from '../editor/metro';
+import { Airports } from '../editor/airports';
 import { frameMove, mapHome, moveMap, movePoint } from '../doc/frames';
 import { landuseRect } from '../render/materials';
 import { Heightfield } from '../geo/heightfield';
@@ -90,7 +91,7 @@ export class App implements AppApi {
       const base = `${import.meta.env.BASE_URL}regions/${src.region}/`;
       this.basePath = base;
       progress(0.04, 'Opening the city…');
-      const [R, G] = await Promise.all([loadManifest(base).then(async (R) => { if (R.metro || R.railway) await this.metro.load(base, R).catch((e) => console.error('metro', e)); return R; }), loadGlobal(base)]);
+      const [R, G] = await Promise.all([loadManifest(base).then(async (R) => { await Promise.all([(R.metro || R.railway) && this.metro.load(base, R).catch((e) => console.error('metro', e)), R.airports && this.airports.load(base).catch((e) => console.error('airports', e))]); return R; }), loadGlobal(base)]);
       this.region = R;
       this.stream = new RegionStream(R, base);
       // where to open: the last map's edits, else Koregaon Park
@@ -134,6 +135,7 @@ export class App implements AppApi {
     const M = createMaterials(landuse);
     this.world = new World(this.engine.scene, this.tile, this.hf, this.doc, this.C, M, landuse);
     this.world.stations = this.metro.stations;
+    this.world.airports = this.airports.list;
     this.world.build((f, m) => progress(f, m));
     this.world.setGraphics(settings.value.graphics);
     lap('world');
@@ -1005,6 +1007,8 @@ export class App implements AppApi {
   readonly districts = new Districts();
   /** the city's metro and railway: lines, stations and what connects (fixed, not in the document) */
   readonly metro = new Metro();
+  /** its airports and what they're made of (the same) */
+  readonly airports = new Airports();
   /** ground from the top of the view to the bottom (m), about */
   get viewHeight() { return mode.value === '2d' ? this.E.view.h / this.E.view.scale : 2 * this.controls.currentDist * Math.tan((this.controls.lens * Math.PI) / 360); }
   drawDistricts() {
@@ -1012,7 +1016,9 @@ export class App implements AppApi {
     const O = this.overview, cam = mode.value !== '2d' ? this.engine.camera : null, h = viewing.value ? this.viewHeight : null;
     const flat = (x: number, z: number) => E.view.toScreen(x, z), up = (x: number, z: number) => (O?.ready ? O.height(x, z) : 0);
     const keep = this.metro.plan(E.ctx, E.view.w, E.view.h, h, flat, cam, up);
+    keep.push(...this.airports.plan(E.ctx, E.view.w, E.view.h, h, flat, cam, up, keep));
     if (D.look(h)) D.draw(E.ctx, E.view.w, E.view.h, flat, cam, up, keep);
+    this.airports.paint(E.ctx);
     this.metro.paint(E.ctx);
   }
   /** Into a district, an area or a locale: a large district as far as its areas, the others down to their streets. */

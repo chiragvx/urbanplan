@@ -766,6 +766,8 @@ fs.writeFileSync(path.join(outDir, 'region.json'), JSON.stringify({
 }
 // metro and railway stations, their lines, and the buildings that stood in for them (tools/rail; the railway's look up the metro's)
 if (fs.existsSync(path.join('data', 'raw', 'rail', 'osm.json'))) for (const f of ['stations.mjs', 'railway.mjs']) execFileSync(process.execPath, [path.join('tools', 'rail', f), R.id], { stdio: 'inherit' });
+// airports: their parts, the level ground under them, and the plain buildings they draw themselves (tools/airport)
+if (fs.existsSync(path.join('data', 'raw', 'airport', 'osm.json'))) execFileSync(process.execPath, [path.join('tools', 'airport', 'airport.mjs'), R.id], { stdio: 'inherit' });
 log('done');
 
 // ---------------- PNG (RGB, no filtering) ----------------

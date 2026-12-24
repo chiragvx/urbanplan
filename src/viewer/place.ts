@@ -5,6 +5,7 @@ import { CLASS_LABEL, type Id, type Kind } from '../doc/types';
 import { describe, totalWidth } from '../doc/xsection';
 import { polyArea } from '../doc/plot';
 import type { Station } from '../build/station';
+import type { Airport, Part } from '../build/airfield';
 import { ui } from '../ui/ctx';
 
 export type Place =
@@ -12,6 +13,10 @@ export type Place =
   | { kind: 'building'; id: Id; x: number; z: number; name?: string }
   | { kind: 'plot'; id: Id; x: number; z: number }
   | { kind: 'station'; id: string; x: number; z: number }
+  /** an airport, or one of its parts */
+  | { kind: 'airport'; id: string; part?: string; x: number; z: number }
+  /** an ordinary building: background, no card */
+  | { kind: 'quiet'; x: number; z: number }
   | { kind: 'ground'; x: number; z: number };
 
 /** `to`: a station to go to */
@@ -31,9 +36,16 @@ export const canPick = (kind: Kind) => {
 /** What's at a point on screen; 'far' where the city isn't drawn in detail. */
 export function placeAt(cx: number, cy: number): Place | 'far' {
   const { p, at: [x, z] } = ui.E.under(cx, cy);
+  const S = ui.app.overviewMode ? null : ui.app.airports.partAt(x, z);
   if (ui.app.overviewMode || !ui.E.hf.covers(x, z)) return 'far';
+  // (what an airport is made of comes before the map's own roads there; its service roads stay roads where they cross an apron)
+  if (S?.p && !(p?.kind === 'section' && S.p.k === 'apron') && p?.kind !== 'building') return { kind: 'airport', id: S.a.id, part: S.p.id, x, z };
+  if (p?.kind === 'building') return { kind: 'quiet', x, z };
   if (p?.kind === 'section') { const s = ui.doc.get<'section'>(p.id); if (s) return { kind: 'road', id: s.road, section: s.id, x, z }; }
-  if (p?.kind === 'building' || p?.kind === 'plot') return { kind: p.kind, id: p.id, x, z };
+  if (p?.kind === 'plot') return { kind: 'plot', id: p.id, x, z };
+  // (its grass, and between its buildings)
+  const A = ui.app.airports.on(x, z);
+  if (A) return { kind: 'airport', id: A.id, x, z };
   return { kind: 'ground', x, z };
 }
 
@@ -57,8 +69,40 @@ function railway(s: Station): Facts {
   return { what: 'Railway station', title: s.name, facts, act: null, note: 'Platforms, footbridges and lines are placed from OpenStreetMap, October 2026. Roofs, stairs and heights are typical ones, not measured.' };
 }
 
+const KIND: Record<Part['k'], string> = { runway: 'Runway', taxiway: 'Taxiway', apron: 'Aircraft parking area', stand: 'Aircraft stand', bridge: 'Jet bridge', hangar: 'Hangar', tower: 'Control tower', terminal: 'Terminal', hold: 'Holding position', crossing: 'Vehicle crossing', gate: 'Airport gate', road: 'Service road', fence: 'Fence', mast: 'Floodlights', sock: 'Wind sock', helipad: 'Helipad', forecourt: 'Departures drop-off', parking: 'Car park' };
+const ABOUT: Partial<Record<Part['k'], string>> = {
+  taxiway: 'Aircraft use it between the runway and their stands.', apron: 'Aircraft are parked, loaded and refuelled here.', hold: 'Aircraft stop here until the tower clears them onto the runway.',
+  forecourt: 'Cars and buses stop here, level with the check-in hall, under the terminal’s roof.', parking: 'Cars park below, with a garden on its roof.',
+  road: 'For airport vehicles only.', crossing: 'Airport vehicles cross the taxiway here and give way to aircraft.', bridge: 'Passengers walk through it between the terminal and the aircraft.', sock: 'Shows pilots which way the wind blows, and how hard.',
+};
+/** An airport, or a part of one. */
+function airport(a: Airport, part?: string): Facts {
+  const p = a.parts.find((q) => q.id === part), n = (k: Part['k']) => a.parts.filter((q) => q.k === k).length, facts: Fact[] = [], src = 'Its place and outline are from OpenStreetMap, October 2026.';
+  const say = (label: string, value: string | number | undefined, note?: string) => { if (value) facts.push({ label, value: String(value), note }); };
+  if (!p) {
+    say('Codes', [a.iata, a.icao].filter(Boolean).join(' · '));
+    for (const r of a.parts) if (r.k === 'runway') say(r.name, `${(r.pub ?? r.len!).toLocaleString('en-IN')} m long`, `${r.w} m wide`);
+    say('Terminals', a.parts.filter((q) => q.k === 'terminal').map((q) => q.name).join(', '));
+    say('Jet bridges', n('bridge')); say('Hangars', n('hangar')); say('Helipads', n('helipad')); say('Grounds', area(a.area));
+    return { what: 'Airport', title: a.full, facts, act: null, note: `Runways, taxiways and buildings are placed from OpenStreetMap, October 2026. Markings, stands, lights and heights are typical ones, not measured.${a.military ? ' It shares its runway with an Air Force base, which is left plain.' : ''}` };
+  }
+  if (p.k === 'runway') { say('Length', `${(p.pub ?? p.len!).toLocaleString('en-IN')} m`); say('Width', `${p.w} m`); say('Surface', p.surf && p.surf[0].toUpperCase() + p.surf.slice(1)); say('Numbers', p.ends!.join(' and '), 'The direction it’s flown, in tens of degrees'); }
+  if (p.k === 'hold') { say('Guards', p.rw); say('On', p.tx && `Taxiway ${p.tx}`); }
+  if (p.k === 'crossing') say('Crosses', p.tx ? `Taxiway ${p.tx}` : 'Taxiway');
+  if (p.k === 'stand') say('Fits', p.wide ? 'Wide-body aircraft' : 'Single-aisle aircraft');
+  if (p.k === 'terminal' || p.k === 'hangar' || p.k === 'apron') say('Footprint', area(p.area!));
+  if (p.big) { say('Height', `${p.big.top} m`, 'To the top of the main roof'); say('Piers', `${p.big.pier} m`); say('Way in', `${p.big.up} m up`, 'The 4th level, reached by the raised road'); }
+  if (p.k === 'forecourt') say('Road level', `${p.h} m`, 'Over the aircraft parking');
+  if (p.k === 'gate') say('Position', p.mapped ? 'As mapped' : 'Where a road passes the fence');
+  say('Part of', a.name);
+  const typical = p.big || p.k === 'forecourt' || p.k === 'parking' ? 'Its levels, roof and columns follow the architects’ published drawings (SOM); smaller details are simplified.' : p.k === 'hold' || p.k === 'mast' || p.k === 'sock' || p.k === 'stand' ? 'Placed by the usual rules for airports, not surveyed.' : p.k === 'hangar' || p.k === 'tower' ? `${src} Its height and shape are typical ones.` : src;
+  return { what: p.id.startsWith('cargo') ? 'Cargo building' : KIND[p.k], title: p.name, facts, act: null, note: [ABOUT[p.k], typical].filter(Boolean).join(' ') };
+}
+
 export function factsOf(p: Place): Facts | null {
   const { doc, E, app } = ui, pune = (app.region?.id ?? app.tile.id) !== 'mumbai';
+  if (p.kind === 'quiet') return null;
+  if (p.kind === 'airport') { const a = app.airports.get(p.id); return a ? airport(a, p.part) : null; }
   if (p.kind === 'station') {
     const M = app.metro, s = M.get(p.id);
     if (!s) return null;

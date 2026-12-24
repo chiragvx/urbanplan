@@ -37,13 +37,15 @@ export function Viewer(p: { city?: string }) {
   const mine = !at.has('map') && (at.has('local') || at.has('project')) && ui.doc.editCount > 0;
 
   // (its ring on the map goes with the card)
-  useEffect(() => { ui.app.metro.picked = place?.kind === 'station' ? place.id : null; ui.E.overlayDirty = true; }, [place]);
+  useEffect(() => { ui.app.metro.picked = place?.kind === 'station' ? place.id : null; ui.app.airports.picked = place?.kind === 'airport' ? place : null; ui.E.overlayDirty = true; }, [place]);
   const toStation = (id: string) => { const s = ui.app.metro.get(id); if (!s) return; setFound(null); ui.app.forget(); ui.app.flyTo(s.x, s.z, 520); setPlace({ kind: 'station', id, x: s.x, z: s.z }); };
   const clear = () => { setFound(null); setPlace(null); ui.app.forget(); };
   const pick = (it: Item) => {
     setSearching(false); setPlace(null); setFound(it); setHint(false);
     const st = it.kind === 'stop' ? ui.app.metro.get(it.id) : null;
     if (st) { toStation(st.id); return; }
+    const [aid, part] = it.id.startsWith('air:') ? it.id.slice(4).split('/') : [], air = aid ? ui.app.airports.get(aid) : null;
+    if (air) { setFound(null); ui.app.forget(); ui.app.flyTo(it.x, it.z, part ? 700 : 3200); setPlace({ kind: 'airport', id: air.id, part, x: it.x, z: it.z }); return; }
     void ui.app.visit(it).then((s) => { if (s) setPlace({ ...s, x: it.x, z: it.z, name: it.name }); });
   };
   // (the outline follows what's picked, also while the view stands still)
@@ -71,7 +73,17 @@ export function Viewer(p: { city?: string }) {
       if (s) { app.engine.canvas.style.cursor = 'pointer'; if (hover.value) { hover.value = null; E.overlayDirty = true; } if (app.districts.hover) app.districts.hover = null; }
       return !!s;
     };
-    const planHover = (e: PointerEvent) => { if (mode.value === '2d' && !touch && !e.buttons && !overStation(e.clientX, e.clientY) && !overDistrict(e.clientX, e.clientY)) app.engine.canvas.style.cursor = ''; };
+    /** an airport's name, sign or building; `ground`: also what's painted or laid on the ground there */
+    const overAirport = (x: number, y: number, ground = false) => {
+      const r = app.engine.canvas.getBoundingClientRect();
+      let s = app.airports.at(x - r.left, y - r.top);
+      if (!s && ground) { const at = placeAt(x, y); if (at !== 'far' && at.kind === 'airport' && at.part) { const a = app.airports.get(at.id)!; s = { a, p: a.parts.find((p) => p.id === at.part)!, x: at.x, z: at.z }; } }
+      const was = app.airports.hover;
+      if (s?.p !== was?.p || s?.a !== was?.a) { app.airports.hover = s; E.overlayDirty = true; }
+      if (s) { app.engine.canvas.style.cursor = 'pointer'; if (hover.value) { hover.value = null; E.overlayDirty = true; } if (app.districts.hover) app.districts.hover = null; }
+      return !!s;
+    };
+    const planHover = (e: PointerEvent) => { if (mode.value === '2d' && !touch && !e.buttons && !overStation(e.clientX, e.clientY) && !overAirport(e.clientX, e.clientY, true) && !overDistrict(e.clientX, e.clientY)) app.engine.canvas.style.cursor = ''; };
     app.engine.canvas.addEventListener('pointermove', planHover);
     const tap = (x: number, y: number) => {
       const t = performance.now();
@@ -87,23 +99,28 @@ export function Viewer(p: { city?: string }) {
       setHint(false);
       const r = app.engine.canvas.getBoundingClientRect(), S = app.metro.at(x - r.left, y - r.top);
       if (S) { setFound(null); app.forget(); if (app.viewHeight > 2600) app.flyTo(S.x, S.z, 520); setPlace({ kind: 'station', id: S.id, x: S.x, z: S.z }); return; }
+      const V = app.airports.at(x - r.left, y - r.top);
+      if (V) { setFound(null); app.forget(); select([]); if (app.viewHeight > 4500) app.flyTo(V.x, V.z, V.p ? 900 : 3200); setPlace({ kind: 'airport', id: V.a.id, part: V.p?.id, x: V.x, z: V.z }); return; }
       const D = districtAt(x, y);
       if (D) { setFound(null); app.forget(); setPlace(null); app.enter(D); return; }
       const at = placeAt(x, y);
       setFound(null); app.forget();
-      if (at === 'far') { setPlace(null); toast('Zoom in to pick a road or a building', 'info'); return; }
+      if (at === 'far') { setPlace(null); toast('Zoom in to pick a road or a place', 'info'); return; }
+      if (at.kind === 'quiet') { setPlace(null); select([]); return; }
       setPlace(at);
+      if (at.kind === 'airport') { select([]); return; }
       if (at.kind !== 'ground' && at.kind !== 'station') select([{ kind: at.kind, id: at.id }]);
     };
     c.onClick = (x, y) => { if (mode.value === '3d') tap(x, y); };
     c.onHover = (x, y) => {
       if (touch || c.flying) return;
-      if (overStation(x, y) || overDistrict(x, y)) return;
-      const at = placeAt(x, y), h = at === 'far' || at.kind === 'ground' || at.kind === 'station' ? null : { kind: at.kind, id: at.id };
+      if (overStation(x, y) || overAirport(x, y) || overDistrict(x, y)) return;
+      if (overAirport(x, y, true)) return;
+      const at = placeAt(x, y), h = at === 'far' || at.kind === 'ground' || at.kind === 'station' || at.kind === 'airport' || at.kind === 'quiet' ? null : { kind: at.kind, id: at.id };
       app.engine.canvas.style.cursor = h ? 'pointer' : 'grab';
       if (h?.id !== hover.value?.id) { hover.value = h; E.overlayDirty = true; }
     };
-    const leave = () => { app.metro.hover = null; if (app.districts.hover) { app.districts.hover = null; E.overlayDirty = true; } if (hover.value) { hover.value = null; E.overlayDirty = true; } };
+    const leave = () => { app.metro.hover = null; app.airports.hover = null; if (app.districts.hover) { app.districts.hover = null; E.overlayDirty = true; } if (hover.value) { hover.value = null; E.overlayDirty = true; } };
     app.engine.canvas.addEventListener('pointerleave', leave);
     const letGo = planHands(app, tap);
     // (the link named a plot)
