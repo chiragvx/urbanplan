@@ -46,6 +46,10 @@ export function fixedObjs(city: string): Objs {
 /** Roads and junctions put right by hand: for scripts, to leave alone. */
 export const fixedIds = (city: string) => new Set(Object.keys(fixedObjs(city)));
 
+/** The way to Mumbai's Terminal 2, laid out by hand (tools/airport/t2.mjs) and signed off: scripts leave these roads alone. */
+const DONE: Record<string, { box: number[]; names: string[] }> = { mumbai: { box: [-2500, -2700, -900, -1500], names: ['Sahar Elevated Road'] } };
+export const signedOff = (city: string, s: O): boolean => { const D = DONE[city], P = s.path; return !!D && (D.names.includes(s.name) || [P[0], P[P.length - 1]].some((q: O) => q.x > D.box[0] && q.z > D.box[1] && q.x < D.box[2] && q.z < D.box[3])); };
+
 // ---------------- the baked city ----------------
 
 export class City {

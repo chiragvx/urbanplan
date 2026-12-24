@@ -564,6 +564,8 @@ const THROUGH_COS = Math.cos((25 * Math.PI) / 180);
 const TAPER = 10, TAPER_MIN = 4;
 /** A deck lower than this over a road is a ramp on walls (it takes room in the median); higher, it stands on piers. */
 const DECK_CLEAR = 4.5;
+/** A road divides around a sunken ramp only when it runs down its middle (m off it); one along its edge would bend it out of shape. */
+const RAMP_CENTRED = 2.5;
 /** Median the piers of a deck need in the road under it. */
 const PIER_MEDIAN = 1.6;
 
@@ -609,8 +611,8 @@ export class RoadMesher {
     const b = geoBox(g, 0), C = 256;
     for (let j = Math.floor(b[1] / C); j <= Math.floor(b[3] / C); j++) for (let i = Math.floor(b[0] / C); i <= Math.floor(b[2] / C); i++) f(i + ',' + j);
   }
-  private elevAdd(g: SegGeo) { if (g.s.elevated) this.elevCells(g, (k) => (this.elev.get(k) ?? this.elev.set(k, new Set()).get(k)!).add(g)); }
-  private elevRemove(g: SegGeo | undefined) { if (g?.s.elevated) this.elevCells(g, (k) => this.elev.get(k)?.delete(g)); }
+  private elevAdd(g: SegGeo) { if (g.s.elevated || g.s.sunk) this.elevCells(g, (k) => (this.elev.get(k) ?? this.elev.set(k, new Set()).get(k)!).add(g)); }
+  private elevRemove(g: SegGeo | undefined) { if (g?.s.elevated || g?.s.sunk) this.elevCells(g, (k) => this.elev.get(k)?.delete(g)); }
   /** Elevated pieces whose box overlaps a box. */
   private elevNear(box: [number, number, number, number]): Set<SegGeo> {
     const out = new Set<SegGeo>(), C = 256;
@@ -654,7 +656,7 @@ export class RoadMesher {
     this.reqCache.clear(); this.ownCache.clear();
     // boxes of decks (elevated pieces) added / changed / removed: the ground roads under them get new room
     const decks: [number, number, number, number][] = [];
-    const deckBox = (id: string) => { const g = this.geos.get(id); if (g?.s.elevated) decks.push(geoBox(g, 40)); }; // (room reaches along the road)
+    const deckBox = (id: string) => { const g = this.geos.get(id); if (g?.s.elevated || g?.s.sunk) decks.push(geoBox(g, 40)); }; // (room reaches along the road)
     for (const id of ch.removeSegs ?? []) deckBox(id);
     for (const s of ch.segs ?? []) deckBox(s.id);
     const link = (s: MSeg) => { for (const n of [s.a, s.b]) (this.nodeSegs.get(n) ?? this.nodeSegs.set(n, new Set()).get(n)!).add(s.id); };
@@ -838,7 +840,7 @@ export class RoadMesher {
     // a flyover ramp landing in the middle of a road that carries on: no junction — the ramp ends in the road's
     // widened median and the road ahead takes its lanes (the merge taper)
     if (E.length === 3 && !node.signals && !this.nodeOff(node)) {
-      const ramp = E.find((e) => e.g.s.elevated);
+      const ramp = E.find((e) => e.g.s.elevated || e.g.s.sunk);
       const gr = E.filter((e) => e !== ramp && !e.g.s.elevated && !e.g.s.sunk);
       if (ramp && gr.length === 2) {
         const [p, q] = gr;
@@ -1396,7 +1398,9 @@ export class RoadMesher {
         if (Math.abs((ex * gx + ez * gz) / (el * gl)) < 0.9) continue;
         const clear = zf(e.cum[i], qx, qz) - LIFT - this.T(qx, qz);
         const off = Math.abs(boff);
-        if (clear < DECK_CLEAR) req.push({ s: bs, gap: w + 1 + 2 * off, pier: 0 });
+        // a ramp down into the ground: the road divides around its cut and the walls, and closes again over its roof
+        if (e.s.sunk && !e.s.elevated) { if (off < RAMP_CENTRED && -clear < (e.s.roof ?? COVER)) req.push({ s: bs, gap: w + 2.6 + 2 * off, pier: 0 }); }
+        else if (clear < DECK_CLEAR) req.push({ s: bs, gap: w + 1 + 2 * off, pier: 0 });
         else req.push({ s: bs, gap: 0, pier: PIER_MEDIAN + 2 * off });
       }
     }
@@ -2438,7 +2442,7 @@ function underground(gb: GeomBuilder, S: Sub, z: (i: number, x: number, zz: numb
     if (!cov || b <= a) continue;
     const sub = slice(S, a, b);
     sweep(gb, sub, R, L, (k, x, zz) => z(k + a, x, zz) + ceil, COL.concreteDark); // ceiling (faces down)
-    sweep(gb, sub, L, R, (k, x, zz) => Math.min(z(k + a, x, zz) + ceil + 0.6, T(x, zz) - 0.8), COL.concrete); // roof slab (kept under the ground)
+    sweep(gb, sub, L, R, (k, x, zz) => Math.max(z(k + a, x, zz) + ceil + 0.25, Math.min(z(k + a, x, zz) + ceil + 0.6, T(x, zz) - 0.25)), COL.concrete); // roof slab (over the ceiling, under the ground)
     // portals: where the open trench meets the covered part, a face wall up to the ground
     for (const i of [a, b]) {
       // the piece's own ends: only where the road carries on out of the ground there (a cutting, a ground road)

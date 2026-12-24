@@ -775,8 +775,12 @@ if (fs.existsSync(path.join('data', 'raw', 'rail', 'osm.json'))) {
 }
 // airports: their parts, the level ground under them, and the plain buildings they draw themselves (tools/airport)
 if (fs.existsSync(path.join('data', 'raw', 'airport', 'osm.json'))) execFileSync(process.execPath, [path.join('tools', 'airport', 'airport.mjs'), R.id], { stdio: 'inherit' });
+// slip roads and one-way roads that got the width of a whole corridor
+step('widths', path.join('tools', 'roads', 'widths.ts'));
 // roads mapped in a tunnel under another road or a railway, sunk below it
 step('underpass', path.join('tools', 'roads', 'underpass.ts'));
+// flyover ends brought down to the ground at a slope one can drive
+step('ramps', path.join('tools', 'roads', 'ramps.ts'));
 // what was put right by hand goes back in, over everything a script made (tools/roads/fixes.ts)
 step('fixes', path.join('tools', 'roads', 'fixes-cli.ts'));
 log('done');
