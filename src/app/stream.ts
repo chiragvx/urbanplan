@@ -114,6 +114,31 @@ export class RegionStream {
     return [...out.values()];
   }
 
+  /**
+   * The city's files changed on disk (Fix mode): `pieces`, the changed objects each of those pieces holds now. Pieces
+   * not in use are fetched again when needed. Returns the objects that belong in the window.
+   */
+  replaced(objs: Record<Id, Obj | null>, pieces: Record<string, Id[]>): Record<Id, Obj | null> {
+    const here = new Set<Id>(), all = Object.keys(objs);
+    for (const [k, ids] of Object.entries(pieces)) {
+      this.raw.delete(k);
+      const p = this.cache.get(k);
+      if (!p) continue;
+      const m = new Map(p.objs.map((o) => [o.id, o]));
+      for (const id of all) m.delete(id);
+      for (const id of ids) { const o = objs[id]; if (o) { m.set(id, o); if (this.resident.has(k)) here.add(id); } }
+      p.objs = [...m.values()];
+    }
+    const out: Record<Id, Obj | null> = {};
+    for (const id of all) {
+      const o = objs[id];
+      if (o?.kind === 'road') out[id] = o;
+      else if (o && here.has(id)) { out[id] = o; this.paged.add(id); }
+      else if (this.doc.base.has(id) || this.doc.patch.has(id)) { out[id] = null; this.paged.delete(id); }
+    }
+    return out;
+  }
+
   /** The view is going to (x, z): have its pieces downloaded by the time it's there. */
   expect(x: number, z: number) {
     for (const [i, j] of windowPieces(this.M, ...clampCentre(this.M, ...this.pieceOf(x, z)))) void this.download(i, j).catch(() => {});

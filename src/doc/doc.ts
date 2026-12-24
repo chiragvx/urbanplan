@@ -348,6 +348,26 @@ export class CityDoc {
     if (saved) this.savedVersion = this.version;
   }
 
+  /**
+   * The base itself changed (Fix mode: edits saved into the city, or a saved fix undone): these objects are now as given
+   * (null: gone), without an edit on them. Undo starts again from here.
+   */
+  absorb(objs: Record<Id, Obj | null>) {
+    if (this.txn) throw new Error('CityDoc.absorb: inside a transaction');
+    for (const [id, o] of Object.entries(objs)) {
+      this.collect(id, this.get(id));
+      this.unindex(id);
+      this.patch.delete(id);
+      if (o) this.base.set(id, o); else this.base.delete(id);
+      this.cache.delete(id);
+      if (o?.kind === 'road') for (const s of this.roadSecs.get(id) ?? []) this.cache.delete(s);
+    }
+    for (const id of Object.keys(objs)) { this.cache.delete(id); this.index(id); this.collect(id, this.get(id)); }
+    this.undoStack.length = 0; this.redoStack.length = 0;
+    this.flush('undo', 'Main map', true);
+    this.savedVersion = this.version;
+  }
+
   // ---------------- history ----------------
 
   get canUndo() { return this.undoStack.length > 0; }

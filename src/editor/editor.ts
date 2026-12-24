@@ -13,7 +13,7 @@ import * as ops from '../doc/ops';
 import { DP_WIDTHS, setSideWidth, setTotalWidth, totalWidth } from '../doc/xsection';
 import { HitIndex, type Pick } from './hit';
 import { PlanView } from './view2d';
-import {
+import { fixing,
   anchorSel, buildAsset, cursor, pointer, docVersion, dpRegionsOn, terrainView, hover, lineLayer, mode, modeGoal, penClass, penLift, readOnly, saveSettings, select, selection, settings, stale3d, status, studio, studioLevel, studioLook, studioSel, studioTool, toast, tool, xray, zoomScale,
   type Sel, type Tool,
 } from './state';
@@ -281,6 +281,7 @@ export class Editor {
     const cur = selection.value;
     const inside = cur.some((c) => (c.kind === 'section' && this.doc.get<'section'>(c.id)?.road === s.road) || (c.kind === 'road' && c.id === s.road && deep));
     if (deep || inside || tool.value === 'direct') return { kind: 'section', id: p.id };
+    if (fixing) return { kind: 'section', id: s.id }; // (Fix mode: only the stretch clicked, not the whole street)
     return { kind: 'road', id: s.road };
   }
 

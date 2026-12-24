@@ -3,7 +3,7 @@
 import { useState } from 'preact/hooks';
 import { cloudOn, cloudState } from '../app/cloud';
 import { COMMANDS } from '../editor/commands';
-import { dialog, docVersion, paletteOpen, readOnly, selection } from '../editor/state';
+import { dialog, docVersion, fixing, paletteOpen, readOnly, selection } from '../editor/state';
 import { BarStart } from '../suite/Bar';
 import { viewerLink } from '../suite/links';
 import { toViewer } from '../suite/swap';
@@ -25,6 +25,7 @@ export function EditorBar() {
     : cs.s === 'offline' ? ['Offline', 'Saved in this browser, and to your account when back online', true]
     : cs.s === 'error' ? ['Not saved', `Not saved to your account: ${cs.msg ?? ''} (it is saved in this browser)`, true]
     : cs.s === 'saved' ? ['Saved', `Saved to your account${cs.at ? ` ${new Date(cs.at).toLocaleTimeString()}` : ''}`, false]
+    : fixing ? ([...d.patch.keys()].some((id) => d.get(id)?.kind !== 'layer') ? ['Not in the main map yet', 'Save to main map puts your edits in the city; until then they’re kept in this browser', true] : ['Main map', 'No edits waiting', false])
     : ['Saved', 'Kept in this browser. Sign in to keep it in your account.', false];
   return (
     <header class="sb">

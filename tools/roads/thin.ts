@@ -9,6 +9,7 @@ import zlib from 'node:zlib';
 import { samplePath } from '../../src/doc/ops';
 import { fitCubics } from '../../src/net/model';
 import { REGIONS } from '../region-config.mjs';
+import { fixedIds } from './fixes';
 
 const LIMIT = 1.5, TRY = [LIMIT, 1, 0.6], SPAN = 14;
 type P2 = [number, number];
@@ -132,10 +133,11 @@ function thinned(P: any[], tol: number, J: Map<number, Join | null>, S: P2[]) {
   return { Q, off };
 }
 
+const byHand = fixedIds(id); // (put right by hand in Fix mode: left alone)
 let was = 0, now = 0, most = 0, raised = 0; const less = { outline: 0, road: 0, building: 0 } as Record<string, number>, changed = new Map<string, any[]>(), byLimit: Record<string, number> = {};
 for (const s of [...secs.values()].sort((a, b) => (a.id < b.id ? -1 : 1))) {
   const P = s.path; was += P.length - 2; now += P.length - 2;
-  if (P.length < 3) continue;
+  if (P.length < 3 || byHand.has(s.id)) continue;
   if (s.elevated || s.bridge !== 'none' || P.some((q: any) => q.lift)) { raised += P.length - 2; continue; }
   const S = samplePath(P, 16).pts as P2[], J = new Map<number, Join | null>(), T0 = trouble(s, line.get(s.id)!);
   for (const tol of TRY) {

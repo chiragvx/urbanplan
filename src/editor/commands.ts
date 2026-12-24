@@ -17,7 +17,7 @@ import { SURVEY_LABEL, type Id, type SectionObj } from '../doc/types';
 import type { Part } from '../net/model';
 import * as bulk from './bulk';
 import { everythingInView, selectSimilar, startRoute, wholeStreet, cancelRoute, routePick } from './smartsel';
-import { boxKinds, modeGoal, viewing } from './state';
+import { boxKinds, fixHooks, fixing, modeGoal, viewing } from './state';
 
 export interface Command {
   id: string;
@@ -392,7 +392,7 @@ export const COMMANDS: Command[] = [
   { id: 'view.palette2', label: 'Command palette', group: 'View', keys: 'Ctrl+/', run: () => { paletteOpen.value = true; } },
 
   // ---- Review ----
-  { id: 'review.next', label: 'Next road to review (next region in the Survey tab)', group: 'Review', keys: 'N', run: (E) => (leftTab.value === 'survey' || selection.value.some((s) => s.kind === 'region') ? E.app.surveyNext() : E.app.reviewNext()) },
+  { id: 'review.next', label: 'Next road to review (next region in the Survey tab)', group: 'Review', keys: 'N', run: (E) => (fixing ? fixHooks.next?.() : leftTab.value === 'survey' || selection.value.some((s) => s.kind === 'region') ? E.app.surveyNext() : E.app.reviewNext()) },
   { id: 'survey.open', label: 'Survey DP regions (reserved sites first)', group: 'Review', run: (E) => { leftTab.value = 'survey'; leftOpen.value = true; if (!dpRegionsOn.value) { dpRegionsOn.value = true; E.overlayDirty = true; } E.dpr.load(); } },
   ...(['matches', 'differs', 'built', 'unclear', 'unsurveyed'] as const).map((st) => ({
     id: `survey.${st}`, label: `Survey: ${SURVEY_LABEL[st]}`, group: 'Review' as const, enabled: () => editable() && regionSel().length > 0,

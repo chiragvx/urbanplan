@@ -1,7 +1,7 @@
 // Canvas overlay: everything interactive drawn crisply on top of the rendered city — hover / selection outlines,
 // width handles, Bézier anchors, pen and line previews, vector utility lines (2D), measure, snaps, issue markers.
 import type { Editor } from './editor';
-import { accuracyView, anchorSel, cursor, dpRegionsOn, hover, mode, terrainShow, terrainView, penClass, penLift, readOnly, selection, settings, studio, tool, osmCompare } from './state';
+import { accuracyView, anchorSel, cursor, dpRegionsOn, fixing, hover, mode, terrainShow, terrainView, penClass, penLift, readOnly, selection, settings, studio, tool, osmCompare } from './state';
 import { anchorsOf, FLYOVER_DECK } from '../doc/ops';
 import { LINE_COLOR } from '../doc/base';
 import { template, totalWidth } from '../doc/xsection';
@@ -44,7 +44,7 @@ export function drawOverlay(E: Editor) {
     drawAssetLayers(E);
     if (accuracyView.value) drawAccuracy(E);
     bridgeEdges(E);
-    signalSymbols(E);
+    if (!fixing) signalSymbols(E); // (red and green dots, easily taken for faults)
     if (osmCompare.value) osmLines(E);
     drawPlots(E);
   }

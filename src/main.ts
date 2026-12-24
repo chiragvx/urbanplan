@@ -48,9 +48,10 @@ async function boot() {
     return;
   }
   await begin(app, 'editor', city);
+  if (import.meta.env.DEV && Q.has('fix')) await import('./fix/FixPanel').then((m) => m.mountFix(app));
   $('loading').hidden = true;
   // (not for someone sent here to do one thing: a road to edit, a plot to draw)
-  if (!['road', 'tool', 'plot'].some((k) => Q.has(k))) firstTime('editor', 900);
+  if (!['road', 'tool', 'plot', 'fix'].some((k) => Q.has(k))) firstTime('editor', 900);
   if (import.meta.env.DEV) Object.assign(window, { __app: app });
 }
 

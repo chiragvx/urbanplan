@@ -38,7 +38,7 @@ import { OsmCompare } from '../editor/osmcompare';
 import { Reference } from '../scene/reference';
 import { Editor, type AppApi } from '../editor/editor';
 import {
-  dialog, docVersion, dpRegionsOn, lineLayer, mode, readOnly, saveSettings, select, selection, settings, stale3d, status, surveyFilter, toast, tool, viewing, osmCompare, accuracyView, buildOpen, paletteOpen, profileOpen, terrainView, xray,
+  dialog, docVersion, dpRegionsOn, fixHooks, fixing, lineLayer, mode, readOnly, saveSettings, select, selection, settings, stale3d, status, surveyFilter, toast, tool, viewing, osmCompare, accuracyView, buildOpen, paletteOpen, profileOpen, terrainView, xray,
 } from '../editor/state';
 
 /** A region in the survey list. */
@@ -490,6 +490,7 @@ export class App implements AppApi {
 
   private async restore() {
     const q = new URLSearchParams(location.search);
+    if (fixing) { this.doc.meta.name = 'Main map'; document.title = 'Fix mode — UrbanPlan'; return; } // (its own drafts: src/fix)
     const url = q.get('map');
     await repo.probe();
     if (url) { await this.openUrl(url, true); return; }
@@ -519,6 +520,7 @@ export class App implements AppApi {
   }
 
   private async load(text: string, viewOnly: boolean, source?: string) {
+    if (fixing) throw new Error('Fix mode works on the main map: leave it to open a map of your own');
     let f = parse(text);
     this.locked = viewOnly;
     this.opened = true;
@@ -665,7 +667,7 @@ export class App implements AppApi {
   }
 
   newMap(ask = true) {
-    if (viewing.value) return;
+    if (viewing.value || fixing) return;
     if (ask && this.doc.editCount && !confirm('Start a new map? Your current map stays saved in this browser.')) return;
     void this.persist();
     this.doc.load(new Map(), newMeta(this.tile.id, this.doc.meta.base ?? '', settings.value.author));
@@ -713,6 +715,7 @@ export class App implements AppApi {
   private async persist(cloud = true) {
     if (readOnly.value) return;
     this.saveDue = false;
+    if (fixing) { fixHooks.draft?.(); return; }
     await local.put({ meta: { ...this.doc.meta }, text: serialize(this.doc), savedAt: new Date().toISOString(), edits: this.doc.editCount });
     if (cloud) this.scheduleCloud();
   }
@@ -724,6 +727,7 @@ export class App implements AppApi {
   private cloudAgain = false;
 
   private scheduleCloud(delay = 4000) {
+    if (fixing) return;
     if (!cloudOn()) { cloudState.value = { s: 'off' }; return; }
     // an untouched new map isn't worth a project
     if (!this.doc.meta.cloud && !this.doc.editCount) return;
@@ -734,7 +738,7 @@ export class App implements AppApi {
 
   /** Save to the account now (one at a time; a change during a save saves again after it). */
   async cloudSave(opts: { version?: boolean; label?: string } = {}): Promise<boolean> {
-    if (readOnly.value || !cloudOn()) return false;
+    if (readOnly.value || !cloudOn() || fixing) return false;
     if (this.cloudBusy) { this.cloudAgain = true; await this.cloudBusy; if (!opts.version) return true; }
     clearTimeout(this.cloudTimer);
     this.cloudDue = false;
@@ -768,6 +772,7 @@ export class App implements AppApi {
   get fileName() { return this.repoFile ?? `${slug(this.doc.meta.name)}${FILE_EXT}`; }
 
   async save(copy = false) {
+    if (fixing) { fixHooks.save?.(); return; }
     if (readOnly.value) { toast('Make your own copy first (Edit a copy)', 'warn'); return; }
     if (!this.doc.meta.author && settings.value.author) this.doc.meta.author = settings.value.author;
     if (copy) {
@@ -879,6 +884,7 @@ export class App implements AppApi {
   }
 
   showMarkers(on: boolean) {
+    if (fixing) return; // (Fix mode marks its own faults)
     this.E.markers = on ? this.issues.list().filter((i) => i.sev !== 'info').map((i) => ({ x: i.x, z: i.z, sev: i.sev as 'error' | 'warn' })) : [];
     this.E.overlayDirty = true;
     docVersion.value++;

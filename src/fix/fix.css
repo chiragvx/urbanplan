@@ -1,0 +1,35 @@
+/* Fix mode's panel: top left, over the inspector (which keeps to the space below it) */
+#fix { position: absolute; top: var(--gap); left: calc(var(--map-l) + var(--gap)); width: var(--tp-w); z-index: 5; }
+body.fixing #left { top: auto; max-height: calc(100% - var(--dock-h) - 380px); }
+body.studio-on #fix, body.viewer #fix { display: none; }
+.fix { display: flex; flex-direction: column; overflow: hidden; background: var(--panel); }
+.fix .card-head { gap: 10px; }
+.fix-tabs { padding: 8px 12px 0; }
+.fix-tabs .seg { width: 100%; }
+.fix-tabs .seg button { flex: 1; font-variant-numeric: tabular-nums; }
+.fix-note { margin: 0; padding: 12px 14px; }
+.fix-note.bad { color: var(--danger); }
+.fix-pick { display: flex; gap: 6px; padding: 8px 12px 4px; }
+.fix-pick .select { flex: 1; min-width: 0; }
+.fix-list { max-height: 250px; overflow-y: auto; overscroll-behavior: contain; }
+.fix-list .list-item > span { display: flex; flex-direction: column; min-width: 0; }
+.fix-list h4 { margin: 10px 10px 2px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.fix-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
+.fix-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; border: none; background: none; padding: 2px 0; text-align: left; }
+.fix-here { padding: 12px 14px; }
+.fix-here h3 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+.fix-here > p { margin: 2px 0 8px; }
+.fix-here ul { list-style: none; margin: 0 0 10px; padding: 0; max-height: 132px; overflow-y: auto; }
+.fix-here li button { width: 100%; border: none; background: none; padding: 3px 6px; margin: 0 -6px; border-radius: 6px; text-align: left; justify-content: flex-start; font-size: 12.5px; line-height: 1.35; }
+.fix-here li button:hover { background: var(--panel-2); }
+.fix-here .btns { display: flex; gap: 6px; margin: 0; }
+.fix-here .btns button { flex: 1; }
+.fix-here .btns button.on { background: var(--text); color: var(--panel); }
+.fix-fine { margin-top: 10px; padding: 0; }
+.fix-foot { display: flex; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.fix-foot .primary { flex: 1; }
+body.fixing .sb-done { display: none; }
+.fix-left > span { flex: 1; }
+.fix-left { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0 14px 10px; }
+.fix-left .link { padding: 0; }
+.fix-under { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }

@@ -775,6 +775,8 @@ if (fs.existsSync(path.join('data', 'raw', 'rail', 'osm.json'))) {
 }
 // airports: their parts, the level ground under them, and the plain buildings they draw themselves (tools/airport)
 if (fs.existsSync(path.join('data', 'raw', 'airport', 'osm.json'))) execFileSync(process.execPath, [path.join('tools', 'airport', 'airport.mjs'), R.id], { stdio: 'inherit' });
+// what was put right by hand goes back in, over everything a script made (tools/roads/fixes.ts)
+step('fixes', path.join('tools', 'roads', 'fixes-cli.ts'));
 log('done');
 
 // ---------------- PNG (RGB, no filtering) ----------------

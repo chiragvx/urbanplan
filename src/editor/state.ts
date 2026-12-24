@@ -26,6 +26,10 @@ export const docVersion = signal(0);
 export const readOnly = signal(false);
 /** the viewer (/map/, src/viewer): nothing on the map can be changed or saved */
 export const viewing = signal(false);
+/** Fix mode (src/fix; this computer's dev server only): edits are saved into the city itself, not into a map of one's own */
+export const fixing = import.meta.env?.DEV === true && typeof location !== 'undefined' && new URLSearchParams(location.search).has('fix');
+/** Fix mode's own Save, Next and draft (set by src/fix/fix.ts) */
+export const fixHooks: { save?: () => void; next?: () => void; draft?: () => void } = {};
 /** Site Studio: the plot open in it, its tool, the building and node selected, the level shown (-1 = flats) */
 export const studio = signal<Id | null>(null);
 export const studioTool = signal<'select' | 'draw' | import('../doc/site').ShelfTool>('select');

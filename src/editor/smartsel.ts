@@ -7,7 +7,7 @@ import { totalWidth } from '../doc/xsection';
 import { assetOf } from '../assets';
 import { read } from '../assets/roadmodel';
 import { mapStandard } from '../ui/standard';
-import { boxKinds, select, selection, status, toast, type Sel } from './state';
+import { boxKinds, fixing, select, selection, status, toast, type Sel } from './state';
 
 /** The longest section of a road (its "type" for comparisons). */
 export function leadOf(E: Editor, road: Id): SectionObj | undefined {
@@ -172,7 +172,7 @@ export function inBox(E: Editor, r: [number, number, number, number], deep = fal
   const out = new Map<Id, Sel>();
   for (const id of ids) {
     const o = E.doc.get(id)!;
-    if (o.kind === 'section' && k.roads) { const s: Sel = deep ? { kind: 'section', id } : { kind: 'road', id: o.road }; out.set(s.id, s); }
+    if (o.kind === 'section' && k.roads) { const s: Sel = deep || fixing ? { kind: 'section', id } : { kind: 'road', id: o.road }; out.set(s.id, s); }
     else if (o.kind === 'line' && k.assets) out.set(id, { kind: 'line', id });
     else if (o.kind === 'plot' && k.plots) out.set(id, { kind: 'plot', id });
     else if (o.kind === 'junction' && k.junctions) out.set(id, { kind: 'junction', id });
