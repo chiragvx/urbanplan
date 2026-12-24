@@ -487,6 +487,7 @@ export interface MSeg {
   t: RoadType; cls: string; bridge: BridgeKind;
   elevated?: boolean; viaduct?: boolean;
   /** below the ground (a trench, underpass or tunnel) */ sunk?: boolean;
+  /** … roofed from this depth on (m); undefined = COVER */ roof?: number;
   /** graded road: [pieceLength, s0, z0, s1, z1, …] — a fixed height profile (scene metres) the ground is cut / filled to */
   grade?: number[];
   /** raster / picking code (> 0) */
@@ -524,6 +525,8 @@ const coverOf = (t: Pick<RoadType, 'hwL' | 'hwR'>) => Math.max(0, Math.min(t.hwL
 export const COVER = 6.5;
 /** Tunnel headroom: road surface to ceiling. */
 const CEIL = 5.5;
+/** Headroom under a roof that starts at depth `c` (a shallow subway's is lower: its slab still has to fit under the ground). */
+const ceilOf = (c: number) => Math.min(CEIL, c - 0.7);
 
 export interface MeshItem {
   key: string; // 's:<seg id>' | 'n:<node id>'
@@ -730,6 +733,8 @@ export class RoadMesher {
 
   private nodeLifted = (n: MNode) => n.lift > 0.25;
   private nodeSunk = (n: MNode) => n.lift < -0.25;
+  /** how deep a junction is roofed over: as its roads are */
+  private roofAt = (id: string) => Math.min(COVER, ...(this.ends.get(id) ?? []).map((e) => e.g.s.roof ?? COVER));
   private nodeOff = (n: MNode) => Math.abs(n.lift) > 0.25 && !n.graded;
   private nodeZc = (n: MNode) => this.T(n.x, n.z) + n.lift;
   private nodeZ = (n: MNode, x: number, z: number) => (this.nodeOff(n) ? this.nodeZc(n) : this.groundPlane(n)(x, z)) + LIFT;
@@ -1040,7 +1045,7 @@ export class RoadMesher {
     const clearAt = (id: string) => { const n = this.nodes.get(id), arms = this.ends.get(id)?.length ?? 0; return n && this.kinds.get(id) === 'junction' && arms >= 3 && zebraAt(n, t, arms) ? 4 : 0; };
     segmentMarkings(markings, g, S, z, prof, offs, [solidAt(g.s.a), solidAt(g.s.b)], [clearAt(g.s.a), clearAt(g.s.b)]);
     if (g.s.elevated) structure(concrete, g, S, z, t, this.T);
-    else if (g.s.sunk) underground(concrete, S, z, t, this.T, [this.portalAt(g, g.s.a), this.portalAt(g, g.s.b)]);
+    else if (g.s.sunk) underground(concrete, S, z, t, this.T, [this.portalAt(g, g.s.a), this.portalAt(g, g.s.b)], ceilOf(g.s.roof ?? COVER), g.s.roof, this.parapet(...geoBox(g, 12)));
     else if (g.s.grade) deepCutWalls(concrete, S, z, t, this.T);
     const hw = Math.max(t.hwL, t.hwR) + (prof.deck ? prof.deck.max / 2 : 0);
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -1052,10 +1057,30 @@ export class RoadMesher {
       x0: x0 - hw, z0: z0 - hw, x1: x1 + hw, z1: z1 + hw,
       stamps: g.s.grade
         ? gradedStamps(S, z, hw, g.s.code, this.T, coverOf(t))
-        : g.s.sunk && !g.s.elevated ? trenchStamps(S, z, hw, g.s.code, this.T, coverOf(t))
+        : g.s.sunk && !g.s.elevated ? trenchStamps(S, z, hw, g.s.code, this.T, coverOf(t), g.s.roof)
         : g.s.elevated ? [{ line: new Float32Array(S.pts), hw, carve: false, code: g.s.code }]
         : [{ line: new Float32Array(S.pts), hw, carve: true, cover: coverOf(t), code: g.s.code, z: Float32Array.from({ length: S.pts.length / 2 }, (_, i) => z(i, S.pts[i * 2], S.pts[i * 2 + 1]) - LIFT) }],
     });
+  }
+
+  /** How far a cut's wall stands over the ground at a point: a parapet, but just below it where a ground road runs over. */
+  private parapet(x0: number, z0: number, x1: number, z1: number): (x: number, z: number) => number {
+    const near: SegGeo[] = [];
+    for (const g of this.geos.values()) {
+      if (g.s.sunk || g.s.elevated) continue;
+      const hw = Math.max(g.t.hwL, g.t.hwR) + 1, a = geoBox(g, hw);
+      if (a[0] < x1 && a[2] > x0 && a[1] < z1 && a[3] > z0) near.push(g);
+    }
+    return (x, z) => {
+      for (const g of near) {
+        const hw = Math.max(g.t.hwL, g.t.hwR), P = g.pts;
+        for (let i = 2; i < P.length; i += 2) {
+          const ax = P[i - 2], az = P[i - 1], dx = P[i] - ax, dz = P[i + 1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+          if (Math.hypot(ax + dx * t - x, az + dz * t - z) < hw) return -0.25;
+        }
+      }
+      return 0.6;
+    };
   }
 
   /**
@@ -1078,6 +1103,10 @@ export class RoadMesher {
     const zf = (x: number, z: number) => this.nodeZ(node, x, z);
     let ring: V2[];
     let island: Float32Array | null = null;
+    // sunk and open to the sky: it stands in a cut between retaining walls, as its ramps do
+    const pit = this.nodeSunk(node) && -node.lift < this.roofAt(id) && -node.lift > 0.5;
+    const pits: V2[][] = []; // the cut's outline beyond the junction's own (its footpath corners)
+    let walled = false;
     const extra: V2[][] = []; // slip lane outlines (bounds, terrain, picking)
     if (kind === 'roundabout') {
       const r = roundabout(node, E, zf, asphalt, paving, markings, concrete, (e) => this.armPath(e, 40));
@@ -1104,23 +1133,42 @@ export class RoadMesher {
       if (bad) poly = convexHull(poly);
       // raised footpath corners: the outer edge is an offset of the kerb curve, pushed away from the junction,
       // so the two edges can never cross (skipped where the junction outline had to be simplified)
+      walled = pit && !bad && !slips.length;
+      // (the cut runs on into each arm's own: no strip of ground left standing across its mouth)
+      if (walled) for (const f of F) {
+        const p = (o: number, u: number): V2 => [f.fr.x + f.fr.lx * o + f.fr.ux * u, f.fr.z + f.fr.lz * o + f.fr.uz * u], l = f.e.hwL + 0.3, q = -(f.e.hwR + 0.3);
+        pits.push([p(l, -1.5), p(l, 1.5), p(q, 1.5), p(q, -1.5)]);
+      }
+      const rise = walled ? this.parapet(node.x - 60, node.z - 60, node.x + 60, node.z + 60) : () => 0.6;
+      // a corner's wall, along the back of its footpath, its foot below the road and its top a parapet above the ground
+      const wall = (c: { curb: V2[] }, line: V2[]) => {
+        if (!walled || line.length < 2) return;
+        const back = offsetAway(line, node.x, node.z, 0.3, 0.3), out = offsetAway(line, node.x, node.z, 0.75, 0.75);
+        const top = (x: number, z: number) => Math.max(this.T(x, z) + rise(x, z), zf(x, z)), foot = (x: number, z: number) => zf(x, z) - 0.4;
+        for (const L of [back, [...back].reverse(), out, [...out].reverse()]) polyWall(concrete, L, foot, top, COL.concrete);
+        bandBetween(concrete, out, back, top, COL.concrete);
+        pits.push([...back, ...[...c.curb].reverse()]);
+      };
       if (!bad) for (const c of corners) {
-        if (c.slip || Math.max(c.wa, c.wb) < 0.1 || c.curb.length < 2) continue; // a slip lane's island takes this corner
-        if (!saneCorner(c.curb)) continue; // looping / overshooting kerb curve: leave it to the junction asphalt
+        let line = c.curb;
+        const done = () => wall(c, line);
+        if (c.slip || Math.max(c.wa, c.wb) < 0.1 || c.curb.length < 2) { done(); continue; } // a slip lane's island takes this corner
+        if (!saneCorner(c.curb)) { done(); continue; } // looping / overshooting kerb curve: leave it to the junction asphalt
         const outer = offsetAway(c.curb, node.x, node.z, c.wa, c.wb);
         // folded band, or footpath pushing > 0.5 m into the junction asphalt: leave the corner flat
-        if (!bandClean(outer, c.curb) || outer.some((q) => insidePoly(poly, q) && distToRing(poly, q) > 0.5)) continue;
+        if (!bandClean(outer, c.curb) || outer.some((q) => insidePoly(poly, q) && distToRing(poly, q) > 0.5)) { done(); continue; }
         const top = (x: number, z: number) => zf(x, z) + KERB;
         bandBetween(paving, outer, c.curb, top, COL.sidewalk);
         polyWall(paving, c.curb, (x, z) => zf(x, z) - 0.05, top, COL.kerb);
+        line = outer; done();
       }
       this.junctions.set(id, { ring: poly, hull: bad });
       ring = poly;
       drapePolygon(asphalt, new Float32Array(poly.flat()), [], zf, COL.junction, 4);
-      if (this.nodeSunk(node) && -node.lift >= COVER) {
+      if (this.nodeSunk(node) && -node.lift >= this.roofAt(id)) {
         // junction inside a tunnel: its ceiling
-        drapePolygon(concrete, new Float32Array(poly.flat()), [], (x, z) => zf(x, z) + CEIL, COL.concreteDark, 4);
-        drapePolygon(concrete, new Float32Array(poly.flat()), [], (x, z) => zf(x, z) + CEIL + 0.6, COL.concrete, 4);
+        drapePolygon(concrete, new Float32Array(poly.flat()), [], (x, z) => zf(x, z) + ceilOf(this.roofAt(id)), COL.concreteDark, 4);
+        drapePolygon(concrete, new Float32Array(poly.flat()), [], (x, z) => Math.min(zf(x, z) + ceilOf(this.roofAt(id)) + 0.6, this.T(x, z) - 0.1), COL.concrete, 4);
       }
       if (this.nodeLifted(node)) {
         // raised junction platform: slab underside + edge walls
@@ -1143,12 +1191,12 @@ export class RoadMesher {
     for (const [x, z] of [ring, ...extra].flat()) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     const code = this.nodeCode(id);
     const carve = !this.nodeLifted(node);
-    const covered = this.nodeSunk(node) && -node.lift >= COVER;
+    const covered = this.nodeSunk(node) && -node.lift >= this.roofAt(id);
     const dz = this.nodeSunk(node) ? node.lift : undefined;
     // a junction in a covered tunnel leaves the ground (and what stands on it) alone
     const P = this.nodeOff(node) ? undefined : this.groundPlane(node);
     // (a junction on the ground hides the terrain under its surface, as its roads do)
-    const stamps: Stamp[] = covered ? [] : [{ ring: new Float32Array(ring.flat()), carve, code, dz, plane: P, cover: carve && dz === undefined ? COVER_IN : undefined }];
+    const stamps: Stamp[] = covered ? [] : walled ? [ring, ...pits].map((q) => ({ ring: new Float32Array(q.flat()), carve: false, hole: true, code })) : [{ ring: new Float32Array(ring.flat()), carve, code, dz, plane: P, cover: carve && dz === undefined ? COVER_IN : undefined }];
     if (island && !covered) stamps.push({ ring: island, carve, code, dz, plane: P });
     for (const o of extra) stamps.push({ ring: new Float32Array(o.flat()), carve, code, plane: P });
     this.items.set(key, { key, layers: { asphalt: pack(asphalt), paving: pack(paving), markings: pack(markings), concrete: pack(concrete) }, x0, z0, x1, z1, stamps });
@@ -2356,17 +2404,17 @@ function runs(n: number, f: (i: number) => boolean): [number, number, boolean][]
 
 /**
  * Below ground: retaining walls up to the ground (with a parapet) where it's an open trench; where it's deeper than
- * COVER, a tunnel box (walls, ceiling) under untouched ground, and a portal wall where the trench goes under.
+ * `roof` (COVER), a tunnel box (walls, ceiling) under untouched ground, and a portal wall where the trench goes under.
  */
-function underground(gb: GeomBuilder, S: Sub, z: (i: number, x: number, zz: number) => number, t: Pick<RoadType, 'hwL' | 'hwR'>, T: (x: number, z: number) => number, ends: [boolean, boolean] = [false, false], ceil = CEIL) {
+function underground(gb: GeomBuilder, S: Sub, z: (i: number, x: number, zz: number) => number, t: Pick<RoadType, 'hwL' | 'hwR'>, T: (x: number, z: number) => number, ends: [boolean, boolean] = [false, false], ceil = CEIL, roof = COVER, rise: (x: number, z: number) => number = () => 0.6) {
   const n = S.s.length;
   if (n < 2) return;
   const L = t.hwL + 0.3, R = -(t.hwR + 0.3), W = 0.45; // inner faces of the walls; wall thickness
   const zc = (i: number) => z(i, S.pts[i * 2], S.pts[i * 2 + 1]);
-  const covered = (i: number) => T(S.pts[i * 2], S.pts[i * 2 + 1]) - zc(i) >= COVER;
+  const covered = (i: number) => T(S.pts[i * 2], S.pts[i * 2 + 1]) - zc(i) >= roof;
   const bottom = (i: number, x: number, zz: number) => z(i, x, zz) - 0.4;
   // open cut: the wall stands a parapet's height above the ground beside it (the ground isn't cut back)
-  const top = (i: number, x: number, zz: number) => (covered(i) ? z(i, x, zz) + ceil : Math.max(T(x, zz), z(i, x, zz)) + 0.6);
+  const top = (i: number, x: number, zz: number) => (covered(i) ? z(i, x, zz) + ceil : Math.max(T(x, zz) + rise(x, zz), z(i, x, zz)));
   wallAlong(gb, S, L, bottom, top, false, COL.concrete);
   wallAlong(gb, S, R, bottom, top, true, COL.concrete);
   // the trench floor beyond the road edges (the terrain isn't drawn inside the cut)
@@ -2375,7 +2423,7 @@ function underground(gb: GeomBuilder, S: Sub, z: (i: number, x: number, zz: numb
     if (cov || b <= a) continue;
     const sub = slice(S, a, b);
     const zs = (k: number, x: number, zz: number) => z(k + a, x, zz);
-    const tp = (k: number, x: number, zz: number) => Math.max(T(x, zz), zs(k, x, zz)) + 0.6;
+    const tp = (k: number, x: number, zz: number) => Math.max(T(x, zz) + rise(x, zz), zs(k, x, zz));
     const dn = (k: number, x: number, zz: number) => Math.min(T(x, zz), zs(k, x, zz)) - 0.6;
     // coping on top and the outer face down into the ground
     sweep(gb, sub, L + W, L, tp, COL.concrete);
@@ -2394,7 +2442,7 @@ function underground(gb: GeomBuilder, S: Sub, z: (i: number, x: number, zz: numb
       if ((i === a && i === 0 && !ends[0]) || (i === b && i === n - 1 && !ends[1])) continue;
       const x = S.pts[i * 2], zz = S.pts[i * 2 + 1];
       const yaw = Math.atan2(-S.nrm[i * 2], S.nrm[i * 2 + 1]);
-      gb.box(x, zz, zc(i) + ceil - 0.2, T(x, zz) + 0.4, 0.8, L - R + 0.6, yaw, COL.concrete);
+      gb.box(x, zz, zc(i) + ceil - 0.2, T(x, zz) + Math.min(0.4, rise(x, zz)), 0.8, L - R + 0.6, yaw, COL.concrete);
     }
   }
 }
@@ -2403,13 +2451,13 @@ function underground(gb: GeomBuilder, S: Sub, z: (i: number, x: number, zz: numb
  * Terrain stamps of a sunken piece: the open stretches are holes in the ground between their retaining walls (the
  * ground keeps its height right up to the walls); the covered tunnel leaves the ground alone.
  */
-function trenchStamps(S: Sub, z: (i: number, x: number, zz: number) => number, hw: number, code: number, T: (x: number, z: number) => number, cover?: number): Stamp[] {
+function trenchStamps(S: Sub, z: (i: number, x: number, zz: number) => number, hw: number, code: number, T: (x: number, z: number) => number, cover?: number, roof = COVER): Stamp[] {
   const n = S.s.length;
   const zc = (i: number) => z(i, S.pts[i * 2], S.pts[i * 2 + 1]);
   const depth = (i: number) => T(S.pts[i * 2], S.pts[i * 2 + 1]) - zc(i);
   const out: Stamp[] = [];
   // 0 = at the ground (carved like any road), 1 = an open cut (a hole between the walls), 2 = covered
-  const state = (i: number) => (depth(i) >= COVER ? 2 : depth(i) > 0.5 ? 1 : 0);
+  const state = (i: number) => (depth(i) >= roof ? 2 : depth(i) > 0.5 ? 1 : 0);
   for (let a = 0; a < n; ) {
     let b = a;
     while (b + 1 < n && state(b + 1) === state(a)) b++;

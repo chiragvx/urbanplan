@@ -133,10 +133,10 @@ function joinSame(runs: Run[]): Run[] {
 export const allGround = (S: Stretch[]) => S.every((s) => s.kind === 'ground');
 
 /** The kind an existing section is, from its level flags (and its pin). */
-export function kindOfSection(s: { pin?: StructKind; elevated: boolean; bridge: string; tunnel?: boolean; path: { lift: number }[] }): StructKind {
+export function kindOfSection(s: { pin?: StructKind; elevated: boolean; bridge: string; tunnel?: boolean; roof?: number; path: { lift: number }[] }): StructKind {
   if (s.pin) return s.pin;
   if (s.elevated || s.bridge !== 'none') return 'bridge';
   // an open trench is a cutting; covered (deeper than 6.5 m, the mesher's COVER) a tunnel
-  if (s.tunnel) return Math.min(...s.path.map((a) => a.lift)) <= -6.5 ? 'tunnel' : 'cutting';
+  if (s.tunnel) return Math.min(...s.path.map((a) => a.lift)) <= -(s.roof ?? 6.5) ? 'tunnel' : 'cutting';
   return 'ground';
 }

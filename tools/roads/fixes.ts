@@ -48,7 +48,7 @@ export const fixedIds = (city: string) => new Set(Object.keys(fixedObjs(city)));
 
 // ---------------- the baked city ----------------
 
-class City {
+export class City {
   readonly M: any; readonly dir: string;
   private open = new Map<string, any>(); private dirty = new Set<string>(); private roads: any = null; private roadsDirty = false;
   constructor(readonly city: string) { this.dir = dirOf(city); this.M = JSON.parse(fs.readFileSync(path.join(this.dir, 'region.json'), 'utf8')); }
@@ -130,7 +130,7 @@ function wrong(C: City, next: Objs, near: Set<string>): string | null {
 }
 
 /** Pieces to look in for a change: where its objects were, and where they go. */
-function nearOf(C: City, ...sets: Objs[]) {
+export function nearOf(C: City, ...sets: Objs[]) {
   const near = new Set<string>();
   for (const s of sets) for (const o of Object.values(s)) if (o && o.kind !== 'road') for (const k of C.over(o)) near.add(k);
   // (a junction is also in the pieces its long roads reach)

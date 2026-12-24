@@ -26,6 +26,8 @@ export interface SectionObj {
   elevated: boolean;
   /** below the ground somewhere (an underpass, trench or tunnel; heights are negative) */
   tunnel?: boolean;
+  /** sunk roads: roofed from this depth on (m), for subways shallower than the usual 6.5 m */
+  roof?: number;
   /** the structure kind pinned by the user (auto height, src/doc/structure.ts); undefined = worked out */
   pin?: import('./structure').StructKind;
   /**

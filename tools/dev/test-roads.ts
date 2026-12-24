@@ -4,8 +4,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { samplePath } from '../../src/doc/ops';
+import { levelFlags, samplePath } from '../../src/doc/ops';
 
+// (underpasses, sunk since by tools/roads/underpass.ts: their height, and what follows from it, may differ)
+const low = (s: any) => s.path.some((q: any) => q.lift < 0), KEYS = Object.keys(levelFlags([-7, -7])), flags = (o: any, s: any) => Object.fromEntries(KEYS.filter((k) => k in s || k in o).map((k) => [k, o[k]]));
 let bad = 0, n = 0;
 const ok = (c: boolean, m: string) => { n++; if (!c) { bad++; if (bad < 40) console.log('FAIL', m); } };
 const gz = (f: string) => JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString()), hyp = Math.hypot;
@@ -36,9 +38,9 @@ for (const city of ['pune', 'mumbai']) {
   // against the city as it was
   if (fs.existsSync(path.join(before, city, 'p'))) {
     const W = read(path.join(before, city)); let far = 0, which = '', was = 0;
-    ok(W.S.size === S.size && W.J.size === J.size && [...W.S.keys()].every((k) => S.has(k)) && [...W.J].every(([k, j]) => JSON.stringify(j) === JSON.stringify(J.get(k))), `${city}: junctions or road ids changed`);
+    ok(W.S.size === S.size && W.J.size === J.size && [...W.S.keys()].every((k) => S.has(k)) && [...W.J].every(([k, j]) => JSON.stringify(j) === JSON.stringify(J.get(k)?.lift < 0 ? { ...J.get(k), lift: j.lift } : J.get(k))), `${city}: junctions or road ids changed`);
     let other = 0, high = 0;
-    for (const [k, o] of W.S) { const s = S.get(k); if (!s) continue; was += o.path.length - 2; if (JSON.stringify({ ...o, path: 0 }) !== JSON.stringify({ ...s, path: 0 })) other++; if (o.path.length === s.path.length) continue; if (o.elevated || o.path.some((q: any) => q.lift)) high++; const A = samplePath(o.path, 12).pts as P2[], B = samplePath(s.path, 24).pts as P2[]; for (let i = 0; i < A.length; i += 3) { const d = off(A[i], B); if (d > far) { far = d; which = k; } } }
+    for (const [k, o] of W.S) { const s = S.get(k); if (!s) continue; was += o.path.length - 2; const { roof: _r, ...now } = low(s) ? { ...s, ...flags(o, s) } : s; if (JSON.stringify({ ...o, path: 0 }) !== JSON.stringify({ ...now, path: 0 })) other++; if (o.path.length === s.path.length) continue; if (o.elevated || o.path.some((q: any) => q.lift)) high++; const A = samplePath(o.path, 12).pts as P2[], B = samplePath(s.path, 24).pts as P2[]; for (let i = 0; i < A.length; i += 3) { const d = off(A[i], B); if (d > far) { far = d; which = k; } } }
     ok(!other && !high, `${city}: ${other} roads changed in more than their bends, ${high} raised ones changed`);
     ok(far < 1.56, `${city}: ${which} moved ${far.toFixed(2)} m`);
     console.log(`${city}: bend points ${was} -> ${bends}, farthest move ${far.toFixed(2)} m`);

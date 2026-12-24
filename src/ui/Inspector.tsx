@@ -266,6 +266,7 @@ function LevelControls(p: { ids: Id[] }) {
   const secs = p.ids.map((id) => d.get<'section'>(id)).filter((s): s is SectionObj => !!s);
   const graded = secs.filter((s) => s.grade).length;
   const stations = secs.reduce((a, s) => a + (s.grade?.z.length ?? 0), 0);
+  const roof = Math.min(COVER, ...secs.map((s) => s.roof ?? COVER));
   return (
     <Section title="Level" open={up || down || graded > 0}>
       {!up && !down && (
@@ -293,14 +294,14 @@ function LevelControls(p: { ids: Id[] }) {
         <div class="grid2">
           {up
             ? <NumberField label="Deck height" unit="m" value={deck} step={0.5} min={0} max={60} disabled={ro} onChange={(v, m) => setDeck(ui.E, v, m)} title="Above the ground at the highest point — PageUp / PageDown" />
-            : <NumberField label="Depth" unit="m" value={-deck} step={0.5} min={0} max={40} disabled={ro} onChange={(v, m) => setDeck(ui.E, -v, m)} title={`Road surface below the ground at the lowest point — deeper than ${COVER} m is a covered tunnel, shallower an open cut`} />}
+            : <NumberField label="Depth" unit="m" value={-deck} step={0.5} min={0} max={40} disabled={ro} onChange={(v, m) => setDeck(ui.E, -v, m)} title={`Road surface below the ground at the lowest point — deeper than ${roof} m is a covered tunnel, shallower an open cut`} />}
           <NumberField label="Ramp grade" unit="%" value={grade * 100} step={0.5} min={1} max={12} digits={1} disabled={ro} onChange={(v) => { saveSettings({ grade: v / 100 }); setDeck(ui.E, deck); }} title="How steeply the ramps climb (5 % ≈ 1 in 20)" />
         </div>
       )}
       <p class="muted small">{up
         ? `Ramps of about ${Math.round(deck / grade)} m at each end. Junctions under the deck stay on the ground; roads below are crossed, not joined.`
         : down
-          ? `${-deck >= COVER ? 'Covered tunnel' : 'Open cut (a trench with retaining walls)'}, ramps of about ${Math.round(-deck / grade)} m at each end. Roads above are crossed, not joined; buildings above a covered tunnel stay. Press X in 3D to see it.`
+          ? `${-deck >= roof ? 'Covered tunnel' : 'Open cut (a trench with retaining walls)'}, ramps of about ${Math.round(-deck / grade)} m at each end. Roads above are crossed, not joined; buildings above a covered tunnel stay. Press X in 3D to see it.`
           : <><kbd>Shift</kbd>+<kbd>PgUp</kbd> makes this a flyover, <kbd>Shift</kbd>+<kbd>PgDn</kbd> an underpass / tunnel, both with ramps; <kbd>PgUp</kbd>/<kbd>PgDn</kbd> step the height.</>}</p>
     </Section>
   );

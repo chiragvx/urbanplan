@@ -611,13 +611,13 @@ export function chainsOf(doc: CityDoc, ids: Id[]): ChainItem[][] {
 }
 
 /** Arc length of each anchor along a path. */
-function anchorStations(P: Anchor[]) {
+export function anchorStations(P: Anchor[]) {
   const S = samplePath(P, 24);
   return P.map((_, k) => S.s[Math.min(S.s.length - 1, k * 24)]);
 }
 
 /** Insert an anchor at arc length `s` (keeps the curve exactly). */
-function insertAt(P: Anchor[], s: number): Anchor[] {
+export function insertAt(P: Anchor[], s: number): Anchor[] {
   const S = samplePath(P, 24);
   let i = 1;
   while (i < S.s.length - 1 && S.s[i] < s) i++;
