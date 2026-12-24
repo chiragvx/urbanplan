@@ -21,6 +21,8 @@ export interface RegionManifest {
   districts?: boolean;
   /** it has metro.json.gz: stations, lines and connections */
   metro?: boolean;
+  /** it has railway.json.gz: railway stations, platforms and lines */
+  railway?: boolean;
 }
 
 export interface RegionGlobal { roads: Obj[]; lines: Obj[] }

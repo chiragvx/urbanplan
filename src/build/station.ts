@@ -3,8 +3,11 @@
 // (its curve, level and width: src/build/rail.ts), so a station always sits on its track. Underground stations show
 // their street entrances. They come from the city's metro.json.gz (tools/rail/stations.mjs) and aren't in the document:
 // fixed, named, not editable. Typical sizes, not surveyed ones.
+import { at, box, C, carry, rect, solid, type Deck, type Frame, type RGB, type V3 } from './bays';
 import { rgbHex, type GeomBuilder } from './geom';
+import type { FootBridge, Platform } from './railstation';
 
+/** A station, of the metro or the railway (`mode`). */
 export interface Station {
   id: string; name: string; x: number; z: number;
   /** direction of the track (radians, x → z) and platform length (m) */
@@ -18,43 +21,14 @@ export interface Station {
   ex?: Partial<Record<'a1' | 'a2' | 'b1' | 'b2', number>>;
   /** underground: entrances x,z */
   ent?: [number, number][];
-  /** metro stations to change at, and railway stations beside it */
+  /** metro stations to change at; railway stations beside it (a metro station: their names, a railway one: their ids) */
   metro?: string[]; rail?: string[];
+  mode?: 'rail';
+  /** railway: its platforms, footbridges, and the lines whose fast trains stop */
+  plats?: Platform[]; fob?: FootBridge[]; fast?: string[];
 }
-/** A metro track as drawn: centre line, level per point, half width. */
-export interface Deck { pts: Float32Array; ys: Float32Array; w: number }
-
-type V3 = [number, number, number];
-type RGB = [number, number, number];
-interface Frame { x: number; z: number; y: number; tx: number; tz: number }
 
 const BAY = 10, PLATFORM = 5;
-const C = { slab: rgbHex(0xc9c9c6), light: rgbHex(0xe4e5e4), roof: rgbHex(0xeceeee), steel: rgbHex(0x9aa0a5), glass: rgbHex(0x9fb4be), tactile: rgbHex(0xd9b84a), pier: rgbHex(0xc4c4c1), dark: rgbHex(0x4a4f54) };
-
-/** A convex solid from two matching outlines (its ends), faces outwards. */
-function solid(gb: GeomBuilder, a: V3[], b: V3[], rgb: RGB) {
-  const n = a.length, mid: V3 = [0, 0, 0];
-  for (const p of [...a, ...b]) for (const k of [0, 1, 2]) mid[k] += p[k] / (2 * n);
-  const face = (p: V3[]) => {
-    const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
-    let nx = u[1] * v[2] - u[2] * v[1], ny = u[2] * v[0] - u[0] * v[2], nz = u[0] * v[1] - u[1] * v[0];
-    const L = Math.hypot(nx, ny, nz);
-    if (L < 1e-6) return;
-    const out = nx * (p[0][0] - mid[0]) + ny * (p[0][1] - mid[1]) + nz * (p[0][2] - mid[2]) >= 0, s = (out ? 1 : -1) / L;
-    nx *= s; ny *= s; nz *= s;
-    const k = p.map((q) => gb.v(q[0], q[1], q[2], nx, ny, nz, ...rgb))[0];
-    for (let i = 1; i + 1 < p.length; i++) if (out) gb.tri(k, k + i, k + i + 1); else gb.tri(k, k + i + 1, k + i);
-  };
-  face(a); face(b);
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; face([a[i], a[j], b[j], b[i]]); }
-}
-/** a point `o` m left of the track and `h` m above its level */
-const at = (f: Frame, o: number, h: number, along = 0): V3 => [f.x + f.tz * o + f.tx * along, f.y + h, f.z - f.tx * o + f.tz * along];
-/** An outline across the track (out, up), carried along the frames. */
-const carry = (gb: GeomBuilder, F: Frame[], outline: [number, number][], rgb: RGB) => { for (let i = 0; i + 1 < F.length; i++) solid(gb, outline.map(([o, h]) => at(F[i], o, h)), outline.map(([o, h]) => at(F[i + 1], o, h)), rgb); };
-const rect = (o0: number, o1: number, h0: number, h1: number): [number, number][] => [[o0, h0], [o1, h0], [o1, h1], [o0, h1]];
-/** A box at a frame: along ± a, across o0…o1, heights h0…h1. */
-const box = (gb: GeomBuilder, f: Frame, a: number, o0: number, o1: number, h0: number, h1: number, rgb: RGB, mid = 0) => solid(gb, rect(o0, o1, h0, h1).map(([o, h]) => at(f, o, h, mid - a)), rect(o0, o1, h0, h1).map(([o, h]) => at(f, o, h, mid + a)), rgb);
 
 /** The track through a station: points either side of it along the decks, from one piece of line into the next. Null: none here. */
 export function trackAt(decks: Deck[], x: number, z: number, rot: number, half: number, reach = 40): { p: V3[]; mid: number; w: number } | null {

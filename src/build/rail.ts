@@ -5,7 +5,7 @@ import type { TileData } from '../data/tile';
 import type { Heightfield } from '../geo/heightfield';
 import { trackBelow } from '../net/generate';
 import { railHalfWidth, type RailPiece } from './railauto';
-import type { Deck } from './station';
+import type { Deck } from './bays';
 
 const DECK = 7.5;
 const GRADE = 0.035;
@@ -292,7 +292,7 @@ function levelAlong(r: { pts: Float32Array; zs?: Float32Array }): ((t: number) =
 
 export function buildRail(tile: TileData, hf: Heightfield, roadCenters: { pts: Float32Array; oneway: boolean }[] = []) {
   const ballast = new GeomBuilder(), steel = new GeomBuilder(), structure = new GeomBuilder();
-  /** metro tracks as drawn, for the stations on them */
+  /** tracks as drawn, for the stations on them */
   const decks: Deck[] = [];
   const T = (x: number, z: number) => hf.sampleSurface(x, z), Tg = (x: number, z: number) => hf.sample(x, z);
   const key = (x: number, z: number) => `${Math.round(x * 2)},${Math.round(z * 2)}`;
@@ -342,7 +342,7 @@ export function buildRail(tile: TileData, hf: Heightfield, roadCenters: { pts: F
       // its own level: the ground is cut / filled to it (or isn't drawn, cut deep), so no clamping to it
       ys[k] = own ? own(t) + 0.3 : lifted ? Math.max(za + (zb - za) * t, gs[k] + (r.deck ?? DECK) * 0.8) : gs[k] + oa + (ob - oa) * t + 0.3;
     }
-    if (r.metro) decks.push({ pts: RS.pts, ys, w: railHalfWidth(r, paired[i]) });
+    decks.push({ pts: RS.pts, ys, w: railHalfWidth(r, paired[i]) });
     const elevated = (k: number) => ys[k] - gs[k] > 2.5;
     const anyElevated = Array.from(ys).some((y, k) => y - gs[k] > 2.5);
     // half width: from the asset's formation, else a double-track viaduct when the twin was merged in

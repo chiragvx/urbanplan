@@ -90,7 +90,7 @@ export class App implements AppApi {
       const base = `${import.meta.env.BASE_URL}regions/${src.region}/`;
       this.basePath = base;
       progress(0.04, 'Opening the city…');
-      const [R, G] = await Promise.all([loadManifest(base).then(async (R) => { if (R.metro) await this.metro.load(base).catch((e) => console.error('metro', e)); return R; }), loadGlobal(base)]);
+      const [R, G] = await Promise.all([loadManifest(base).then(async (R) => { if (R.metro || R.railway) await this.metro.load(base, R).catch((e) => console.error('metro', e)); return R; }), loadGlobal(base)]);
       this.region = R;
       this.stream = new RegionStream(R, base);
       // where to open: the last map's edits, else Koregaon Park
@@ -1003,7 +1003,7 @@ export class App implements AppApi {
 
   /** the city's districts, shown in the viewer when far out */
   readonly districts = new Districts();
-  /** the city's metro: lines, stations and what connects (fixed, not in the document) */
+  /** the city's metro and railway: lines, stations and what connects (fixed, not in the document) */
   readonly metro = new Metro();
   /** ground from the top of the view to the bottom (m), about */
   get viewHeight() { return mode.value === '2d' ? this.E.view.h / this.E.view.scale : 2 * this.controls.currentDist * Math.tan((this.controls.lens * Math.PI) / 360); }

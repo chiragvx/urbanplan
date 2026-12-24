@@ -1,12 +1,12 @@
 // Metro and monorail from the regional OpenStreetMap file (Geofabrik .osm.pbf): tracks open, being built and proposed,
-// and the lines' route relations (stops in order). The city extracts (tools/fetch-region.mjs) hold open tracks only.
+// and the lines' route relations (stops in order), the suburban railway's too. The city extracts (tools/fetch-region.mjs) hold open tracks only.
 //   node tools/rail/extract.mjs   ->  data/raw/rail/osm.json      (a few protobuf fields, decoded here; 4 workers)
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 
-const PBF = 'data/raw/region/western-zone.osm.pbf', URBAN = /^(subway|light_rail|monorail)$/;
+const PBF = 'data/raw/region/western-zone.osm.pbf', URBAN = /^(subway|light_rail|monorail)$/, SUBURBAN = /suburban|\bMEMU\b/i;
 let p = 0;
 const varint = (b) => { let c = b[p++], v = c & 127, m = 128; while (c & 128) { c = b[p++]; v += (c & 127) * m; m *= 128; } return v; };
 const zig = (v) => (v % 2 ? -(v + 1) / 2 : v / 2);
@@ -37,7 +37,7 @@ function ways(fd, list) {
       const k = packed(E[2]); if (!k.includes(f === 3 ? rail : rt)) continue;
       const u = packed(E[3]), tags = Object.fromEntries(k.map((q, i) => [B.strings[q].toString(), B.strings[u[i]].toString()]));
       if (f === 3 && (URBAN.test(tags.railway) || (/^(construction|proposed)$/.test(tags.railway) && (URBAN.test(tags[tags.railway]) || URBAN.test(tags[tags.railway + ':railway']))))) out.ways.push({ id: E[1], tags, nds: deltas(E[8]) });
-      if (f === 4 && URBAN.test(tags.route)) { const r = packed(E[8]), t = packed(E[10]); out.routes.push({ id: E[1], tags, members: deltas(E[9]).map((id, i) => [t[i], id, B.strings[r[i]].toString()]) }); }
+      if (f === 4 && (URBAN.test(tags.route) || (tags.route === 'train' && SUBURBAN.test(`${tags.network ?? ''} ${tags.ref ?? ''}`)))) { const r = packed(E[8]), t = packed(E[10]); out.routes.push({ id: E[1], tags, members: deltas(E[9]).map((id, i) => [t[i], id, B.strings[r[i]].toString()]) }); }
     }
   }
   return out;

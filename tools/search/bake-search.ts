@@ -46,6 +46,12 @@ for (const { id } of JSON.parse(fs.readFileSync('public/regions/index.json', 'ut
     for (let i = stations.length - 1; i >= 0; i--) if (metroIds.has(stations[i][1]) && Math.hypot(stations[i][4] - m.x, stations[i][5] - m.z) < 260) { for (const n of [stations[i][2], ...stations[i][3]]) if (bare(n) !== bare(m.name)) alt.add(n); stations.splice(i, 1); }
     stations.push([3, m.id, `${m.name} Metro Station`, [...alt], r0(m.x), r0(m.z), 200, '']);
   }
+  // the railway's too
+  if (fs.existsSync(dir + 'railway.json.gz')) for (const m of gz(dir + 'railway.json.gz').stations as { id: string; name: string; alt?: string[]; x: number; z: number; len: number }[]) {
+    const bare = (n: string) => plain(n.replace(/\s*\(.*?\)/g, '').replace(/ (railway )?station$/i, '')), mine = new Set([m.name, ...(m.alt ?? [])].map(bare)), alt = new Set<string>(m.alt ?? []);
+    for (let i = stations.length - 1; i >= 0; i--) if (stations[i][1].startsWith('n') && !metroIds.has(stations[i][1]) && Math.hypot(stations[i][4] - m.x, stations[i][5] - m.z) < 1500 && [stations[i][2], ...stations[i][3]].some((n) => mine.has(bare(n)))) { for (const n of stations[i][3]) alt.add(n); stations.splice(i, 1); }
+    stations.push([3, m.id, /terminus|csmt/i.test(m.name) ? m.name : `${m.name} Railway Station`, [...alt].filter((n) => n !== m.name), r0(m.x), r0(m.z), 300, '']);
+  }
   if (id === 'pune') for (const a of JSON.parse(fs.readFileSync('src/site/dpreport/generated/areas.json', 'utf8')).areas) addArea(`d:${a.slug}`, a.name, [], a.lat, a.lon, 700);
 
   const near = (x: number, z: number) => {

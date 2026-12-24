@@ -186,7 +186,7 @@ const OVER = [
 /** What's laid over the plan, one at a time, and the theme. */
 function Layers() {
   void docVersion.value;
-  const [open, setOpen] = useState(false), [dp, setDp] = useState(false), [metro, setMetro] = useState(ui.app.metro.on);
+  const [open, setOpen] = useState(false), [dp, setDp] = useState(false), [lines, setLines] = useState({ ...ui.app.metro.on });
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -215,7 +215,7 @@ function Layers() {
             <legend>On the 2D map</legend>
             {OVER.filter((o) => !o.dp || dp).map((o) => <label key={o.id}><input type="radio" name="over" checked={now === o.id} onChange={() => set(o.id)} />{o.label}</label>)}
           </fieldset>
-          {ui.app.metro.stations.length > 0 && <label><input type="checkbox" checked={metro} onChange={() => { ui.app.metro.on = !metro; setMetro(!metro); ui.E.overlayDirty = true; }} />Metro lines and stations</label>}
+          {(['rail', 'metro'] as const).filter((k) => ui.app.metro.has(k)).map((k) => <label key={k}><input type="checkbox" checked={lines[k]} onChange={() => { const on = { ...lines, [k]: !lines[k] }; ui.app.metro.on = on; setLines(on); ui.E.overlayDirty = true; }} />{k === 'rail' ? 'Railway' : 'Metro'} lines and stations</label>)}
           <button onClick={toggleTheme}>{dark.value ? <Icon.sun size={16} /> : <Icon.moon size={16} />}{dark.value ? 'Light theme' : 'Dark theme'}</button>
         </div>
       )}

@@ -28,6 +28,7 @@ import { LINE_COLOR } from '../doc/base';
 import { ChunkSet, type ChunkItem } from './chunks';
 import { releaseAfterUpload } from '../render/release';
 import { buildStations, type Station } from '../build/station';
+import { buildRailStations, onPlatform } from '../build/railstation';
 import { buildAssets3d, carves, stampChannel, type AssetItem } from '../build/assets3d';
 import { assetOf, lineShape } from '../assets';
 import type { Graphics } from '../render/engine';
@@ -374,7 +375,7 @@ export class World {
     return (this.railCut ??= railStamps([...this.railsFromDoc('rail'), ...this.railsFromDoc('metro')], (x, z) => this.hf.sample(x, z)));
   }
 
-  /** the city's metro stations (fixed: from its own file, not the document) */
+  /** the city's metro and railway stations (fixed: from their own files, not the document) */
   stations: Station[] = [];
   private buildRail() {
     const M = this.M;
@@ -390,9 +391,9 @@ export class World {
         m.userData.cast = cast;
         group.add(m);
       }
-      if (layer !== 'metro' || !this.stations.length) continue;
       const w = this.gridRect(), gb = new GeomBuilder();
-      buildStations(gb, this.stations.filter((s) => s.x > w[0] && s.x < w[2] && s.z > w[1] && s.z < w[3]), r.decks, (x, z) => this.hf.sampleSurface(x, z));
+      const here = this.stations.filter((s) => (s.mode ?? 'metro') === layer && s.x > w[0] && s.x < w[2] && s.z > w[1] && s.z < w[3]);
+      (layer === 'rail' ? buildRailStations : buildStations)(gb, here, r.decks, (x, z) => this.hf.sampleSurface(x, z));
       if (!gb.vertexCount) continue;
       const m = new THREE.Mesh(gb.build(), this.stationMat);
       m.castShadow = this.graphics === 'high'; m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.cast = true;
@@ -440,7 +441,7 @@ export class World {
 
   /** under a station's platforms and stairs */
   private atStation(x: number, z: number) {
-    return this.stations.some((s) => { const dx = x - s.x, dz = z - s.z; if (Math.abs(dx) > 130 || Math.abs(dz) > 130 || s.under) return false; const c = Math.cos(s.rot), n = Math.sin(s.rot); return Math.abs(dx * c + dz * n) < s.len / 2 + 4 && Math.abs(dz * c - dx * n) < 15; });
+    return this.stations.some((s) => { const dx = x - s.x, dz = z - s.z; if (s.mode) return Math.abs(dx) < s.len && Math.abs(dz) < s.len && onPlatform(s, x, z); if (Math.abs(dx) > 130 || Math.abs(dz) > 130 || s.under) return false; const c = Math.cos(s.rot), n = Math.sin(s.rot); return Math.abs(dx * c + dz * n) < s.len / 2 + 4 && Math.abs(dz * c - dx * n) < 15; });
   }
 
   private placeTreeInstances(c: TreeChunk) {

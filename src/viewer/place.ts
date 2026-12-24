@@ -4,6 +4,7 @@ import { inRing } from '../editor/hit';
 import { CLASS_LABEL, type Id, type Kind } from '../doc/types';
 import { describe, totalWidth } from '../doc/xsection';
 import { polyArea } from '../doc/plot';
+import type { Station } from '../build/station';
 import { ui } from '../ui/ctx';
 
 export type Place =
@@ -36,12 +37,33 @@ export function placeAt(cx: number, cy: number): Place | 'far' {
   return { kind: 'ground', x, z };
 }
 
+/** A railway station: its lines and the next stops each way, platforms, whether fast trains stop, and where to change. */
+function railway(s: Station): Facts {
+  const M = ui.app.metro, facts: Fact[] = [], lines = M.linesOf(s), said = new Set<string>();
+  // (two services can share the way to the next stop)
+  const say = (f: Fact) => { const k = f.label + f.value; if (!said.has(k)) { said.add(k); facts.push(f); } };
+  for (const l of lines) {
+    const i = l.stops.indexOf(s.id), last = l.stops.length - 1, [a, b] = l.ends!;
+    say({ label: l.name, color: l.color, value: `${a} to ${b}` });
+    const next = (j: number, end: string, past: 0 | 1, km: number) => { const o = M.get(l.stops[j]); if (o) say({ label: o.name === end ? 'Last stop' : `Towards ${end}`, value: o.name, note: `${km.toFixed(1)} km`, to: o.id }); else if (past) say({ label: `Towards ${end}`, value: 'Goes on past this map' }); };
+    next(i - 1, a, l.on![0], l.km[i - 1]); next(i + 1, b, l.on![1], i < last ? l.km[i] : 0);
+  }
+  const express = lines.filter((l) => l.id === 'W' || l.id === 'C');
+  if (express.length) { const f = express.filter((l) => s.fast?.includes(l.id)); facts.push({ label: 'Fast trains', value: f.length ? 'Stop here' : 'Don’t stop here', note: f.length && express.length > 1 ? f.map((l) => l.name).join(', ') : undefined }); }
+  const n = s.plats?.length ?? 0, sides = (s.plats ?? []).reduce((q, p) => q + (p.side & 1) + (p.side >> 1), 0);
+  facts.push({ label: 'Platforms', value: String(n), note: sides ? `Trains can stop along ${sides} side${sides === 1 ? '' : 's'}` : undefined });
+  for (const id of s.metro ?? []) { const o = M.get(id); if (o) say({ label: 'Metro', value: o.name || 'Station with no name', note: M.linesOf(o).map((l) => l.name).join(', ') || o.track, to: id }); }
+  for (const id of s.rail ?? []) { const o = M.get(id); if (o) say({ label: 'Railway beside it', value: o.name, note: [...new Set(M.linesOf(o).map((l) => l.name))].join(', ') || undefined, to: id }); }
+  return { what: 'Railway station', title: s.name, facts, act: null, note: 'Platforms, footbridges and lines are placed from OpenStreetMap, October 2026. Roofs, stairs and heights are typical ones, not measured.' };
+}
+
 export function factsOf(p: Place): Facts | null {
   const { doc, E, app } = ui, pune = (app.region?.id ?? app.tile.id) !== 'mumbai';
   if (p.kind === 'station') {
     const M = app.metro, s = M.get(p.id);
     if (!s) return null;
     const facts: Fact[] = [], lines = M.linesOf(s), name = (id: string) => M.get(id)?.name ?? '';
+    if (s.mode === 'rail') return railway(s);
     for (const l of lines) {
       const i = l.stops.indexOf(s.id), last = l.stops.length - 1;
       facts.push({ label: l.name, color: l.color, value: l.open ? `${name(l.stops[0])} to ${name(l.stops[last])}` : 'Being built', note: `Stop ${i + 1} of ${l.stops.length}` });
@@ -50,7 +72,9 @@ export function factsOf(p: Place): Facts | null {
     }
     if (!lines.length) facts.push({ label: s.track || 'Line', color: s.tint, value: 'Being built' });
     for (const id of s.metro ?? []) { const o = M.get(id); if (o) facts.push({ label: 'Change to', value: M.linesOf(o).map((l) => l.name).join(', '), note: `${o.name}, ${Math.round(Math.hypot(o.x - s.x, o.z - s.z) / 10) * 10} m away`, to: id }); }
-    if (s.rail?.length) facts.push({ label: 'Railway', value: s.rail.join(', ') });
+    const trains = M.stations.filter((o) => o.mode === 'rail' && o.metro?.includes(s.id));
+    for (const o of trains) facts.push({ label: 'Railway', value: o.name, note: [...new Set(M.linesOf(o).map((l) => l.name))].join(', '), to: o.id });
+    if (!trains.length && s.rail?.length) facts.push({ label: 'Railway', value: s.rail.join(', ') });
     facts.push({ label: 'Station', value: s.under ? 'Underground' : 'Above ground' });
     return { what: 'Metro station', title: s.name || 'Station with no name', facts, act: null, note: 'Lines and stops are from OpenStreetMap, October 2026. The station’s shape is a typical one, not measured.' };
   }
