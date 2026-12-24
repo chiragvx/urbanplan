@@ -907,6 +907,9 @@ export class RoadMesher {
     setRaw();
   }
 
+  /** The height of a road's surface (scene metres), `s` metres along its piece, at x, z. */
+  levelOf(g: SegGeo): (s: number, x: number, z: number) => number { return this.segZ(g); }
+
   private segZ(g: SegGeo) {
     const T = this.T;
     const na = this.nodes.get(g.s.a)!, nb = this.nodes.get(g.s.b)!;

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { buildRail } from '../../src/build/rail';
+import { lowBridges } from '../../src/build/railunder';
 import { GeomBuilder } from '../../src/build/geom';
 import { buildRailStations, platformFrames } from '../../src/build/railstation';
 import type { Station } from '../../src/build/station';
@@ -69,6 +70,23 @@ for (const city of ['pune', 'mumbai']) {
   }
   ok(stay.length <= (city === 'mumbai' ? 6 : 0), `${city}: buildings over platforms: ${stay.join('; ')}`);
   console.log(`${city}: ${S.length} stations, ${plats} platforms, ${((on / all) * 100).toFixed(1)}% of their length clear of the rails, ${Math.round(tris / 1000)}k triangles (most ${Math.round(most / 1000)}k); without a track beside: ${lone.join('; ')}; over platforms: ${stay.join('; ') || 'nothing'}`);
+}
+// bridges on the main lines: near the ground over a drain or a sunk road, up where a road or railway on the ground passes beneath
+{
+  const R = (x0: number, z0: number, x1: number, z1: number, bridge = false) => ({ pts: new Float32Array([x0, z0, x1, z1]), bridge, tunnel: false, layer: bridge ? 1 : 0, service: false, metro: false });
+  const road = (h: number) => ({ pts: [15, -50, 15, 50], above: () => h }), line = [R(-600, 0, 0, 0), R(0, 0, 30, 0, true), R(30, 0, 630, 0)], flat = { sample: () => 0, sampleSurface: () => 0 } as never;
+  ok(lowBridges(line, [])[1], 'a short bridge over a drain is low');
+  ok(lowBridges(line, [road(-4.1)])[1], 'a bridge over a sunk road is low');
+  ok(lowBridges(line, [road(6)])[1], 'a bridge under a flyover is low');
+  ok(!lowBridges(line, [road(0)])[1], 'a bridge over a road on the ground is up');
+  ok(!lowBridges([...line, R(-20, -40, 60, 40)], [])[1], 'a bridge over another railway is up');
+  ok(lowBridges([...line, R(30, 0, 200, 60)], [])[1], 'a track that joins at its end does not raise it');
+  ok(!lowBridges([R(0, 0, 100, 0, true), R(100, 0, 200, 0, true)], []).some(Boolean), 'bridges end to end count as one: long, so up');
+  const at = (D: { pts: Float32Array; ys: Float32Array }, x: number) => { let k = 0; D.pts.forEach((v, i) => { if (i % 2 === 0 && Math.abs(v - x) < Math.abs(D.pts[k * 2] - x)) k = i / 2; }); return D.ys[k]; };
+  const up = buildRail({ rails: line } as never, flat).decks, low = buildRail({ rails: line.map((r, i) => ({ ...r, low: i === 1 })) } as never, flat).decks;
+  ok(Math.abs(at(up[1], 15) - 7.5) < 0.01 && Math.abs(at(up[0], 0) - 7.5) < 0.01, 'a raised bridge and the track to it meet at its deck');
+  ok(Math.abs(at(up[0], -100) - 4) < 0.1 && Math.abs(at(up[0], -300) - 0.3) < 0.01, 'its approach comes down at 3.5 % and stays on the ground');
+  ok(low.every((D) => D.ys.every((y) => Math.abs(y - 0.3) < 0.01)), 'a low bridge leaves the tracks on the ground');
 }
 console.log(`railway: ${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);

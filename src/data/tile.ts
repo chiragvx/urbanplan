@@ -10,6 +10,8 @@ export interface Rail extends Line {
   tracks?: number; tc?: number; gauge?: number; formation?: number; deck?: number;
   /** metro: this one line is both its tracks, already on its road's middle */
   both?: boolean;
+  /** a bridge that stays at the level of the ground: over a drain, or a road sunk below it (src/build/railunder.ts) */
+  low?: boolean;
 }
 
 export interface TileData {

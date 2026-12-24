@@ -7,6 +7,7 @@ import { GeomBuilder, appendInto, rgbHex, signedArea } from '../build/geom';
 import { buildBuildings, resolveConflicts } from '../build/buildings';
 import { buildRail } from '../build/rail';
 import { autoRail, railStamps } from '../build/railauto';
+import { lowBridges, raised } from '../build/railunder';
 import { buildTerrainPatch, buildTerrainSkirt, buildWater } from '../build/terrain';
 import { shiftInto } from '../geo/heightfield';
 import { GREENS, placeTrees, treeGeometry, type TreeInstance } from '../build/vegetation';
@@ -19,7 +20,7 @@ import { RoadRaster } from '../geo/roadraster';
 import { COVER_IN, MESH_LAYERS, stampTargetsOf, type MeshLayer, type Packed, type Stamp } from '../net/generate';
 import type { Compiler } from '../doc/compile';
 import type { CityDoc, Change } from '../doc/doc';
-import type { BuildingObj, Id, LineObj, PlotObj } from '../doc/types';
+import type { BuildingObj, Id, LineObj, PlotObj, SectionObj } from '../doc/types';
 import type { PlotReport } from '../doc/plot';
 import { ringOf, UNIT_COLOR, type SiteReport } from '../doc/site';
 import { triangles } from '../doc/ground';
@@ -339,7 +340,24 @@ export class World {
 
   // ---------------- rail / metro ----------------
 
-  private railsFromDoc(layer: 'rail' | 'metro'): TileData['rails'] {
+  /** where railways are off the ground (their boxes): a road changed there can raise or lower one */
+  private railUps: Region[] = [];
+  /** The railway bridges that stay near the ground (src/build/railunder.ts), by line: over whole lines, not cut to the window. */
+  private lowRails(): Set<Id> {
+    const g = this.gridRect(), M = this.C.mesher, hf = this.hf;
+    const lines = this.doc.linesOf('rail').filter((l) => { if (lineShape(l) !== 'route' || l.pts.length < 4) return false; const b = lineBox(l.pts, 0); return b[0] < g[2] && b[2] > g[0] && b[1] < g[3] && b[3] > g[1]; });
+    const rails = lines.map((l): TileData['rails'][number] => ({ pts: new Float32Array(l.pts), bridge: l.props.bridge === 1 || l.depth < -0.5, tunnel: l.depth > 3, layer: l.depth < -0.5 ? Math.max(1, Math.round(-l.depth / 7.5)) : 0, service: false, metro: false, ...(assetOf(l) ? { deck: -l.depth } : {}) }));
+    this.railUps = lines.flatMap((l, i) => (raised(rails[i]) ? [lineBox(l.pts, 10) as Region] : []));
+    const near = (p: Float32Array) => { const b = lineBox(p, 0); return this.railUps.some((r) => b[0] < r[2] && b[2] > r[0] && b[1] < r[3] && b[3] > r[1]); };
+    const roads = [...M.geos.values()].filter((r) => near(r.pts)).map((r) => {
+      const z = M.levelOf(r), P = r.pts;
+      return { pts: P, above: (i: number, f: number) => { const x = P[i * 2] + (P[i * 2 + 2] - P[i * 2]) * f, y = P[i * 2 + 1] + (P[i * 2 + 3] - P[i * 2 + 1]) * f; return z(r.cum[i] + (r.cum[i + 1] - r.cum[i]) * f, x, y) - hf.sample(x, y); } };
+    });
+    const low = lowBridges(rails, roads);
+    return new Set(lines.filter((_, i) => low[i]).map((l) => l.id));
+  }
+
+  private railsFromDoc(layer: 'rail' | 'metro', low?: Set<Id>): TileData['rails'] {
     const lines = this.doc.linesOf(layer).filter((l) => lineShape(l) === 'route' && l.pts.length >= 4);
     // a region: city-wide lines, cut to the window (the heightfield only covers that)
     const parts: [LineObj, number[]][] = this.region ? lines.flatMap((l) => clipPolyline(l.pts, this.gridRect(), 2).map((p) => [l, p] as [LineObj, number[]])) : lines.map((l) => [l, l.pts]);
@@ -348,12 +366,17 @@ export class World {
       const r: TileData['rails'][number] = {
         pts: new Float32Array(pts),
         bridge: l.props.bridge === 1 || l.depth < -0.5, tunnel: l.depth > 3 || p?.structure === 'tunnel', layer: l.depth < -0.5 ? Math.max(1, Math.round(-l.depth / 7.5)) : 0,
-        service: l.props.service === 1, metro: layer === 'metro', both: l.props.both === 1,
+        service: l.props.service === 1, metro: layer === 'metro', both: l.props.both === 1, low: low?.has(l.id),
         ...(p ? { tracks: p.tracks, tc: p.tc, gauge: p.gauge, formation: p.formation, deck: l.depth < -0.5 ? -l.depth : undefined } : {}),
       };
       // a track drawn at grade: viaduct / at grade / tunnel worked out per stretch, as roads do (auto height)
       return p && p.structure === 'grade' && !r.bridge && !r.tunnel && Math.abs(l.depth) <= 0.5 ? autoRail(r, this.hf, (x, z) => this.waterAt(x, z), -l.depth) : [r];
     });
+  }
+
+  private overRailUp(o: SectionObj) {
+    const b = lineBox(o.path.flatMap((p) => [p.x, p.z]), 0);
+    return this.railUps.some((r) => b[0] < r[2] && b[2] > r[0] && b[1] < r[3] && b[3] > r[1]);
   }
 
   /** Water surface (scene metres) at a point over water, else null. */
@@ -386,7 +409,7 @@ export class World {
     const M = this.M;
     for (const [group, layer] of [[this.rail, 'rail'], [this.metro, 'metro']] as const) {
       for (const c of [...group.children]) { group.remove(c); (c as THREE.Mesh).geometry.dispose(); }
-      const t = { ...this.tile, rails: this.railsFromDoc(layer) };
+      const t = { ...this.tile, rails: this.railsFromDoc(layer, layer === 'rail' ? this.lowRails() : undefined) };
       const viaduct = layer === 'metro' && !t.rails.some((q) => q.both) ? [...this.C.mesher.geos.values()].filter((g) => g.s.viaduct).map((g) => ({ pts: g.pts, oneway: g.t.oneway })) : [];
       const r = buildRail(t, this.hf, viaduct);
       for (const [gb, mat, cast] of [[r.ballast, M.paving, false], [r.structure, M.concrete, true], [r.steel, M.steel, false]] as const) {
@@ -575,7 +598,7 @@ export class World {
         if (layer === 'rail' || layer === 'metro') this.railDirty = true;
         else if (layer && layer !== 'paths') this.utilDirty.add(layer);
         else if (!o) { this.railDirty = true; for (const l of this.utilityLayers.keys()) this.utilDirty.add(l); }
-      } else if (o?.kind === 'section' && o.viaduct) this.railDirty = true;
+      } else if (o?.kind === 'section' && (o.viaduct || (this.railUps.length && this.overRailUp(o)))) this.railDirty = true;
     }
     if (this.railDirty) this.railCut = null;
     // paging (a region's window moving): arriving buildings are made when their piece settles; nothing to re-sync
@@ -1142,7 +1165,7 @@ function inRing(x: number, z: number, r: number[]) {
   return c;
 }
 
-function lineBox(p: number[], pad: number): Region {
+function lineBox(p: ArrayLike<number>, pad: number): Region {
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (let i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); z0 = Math.min(z0, p[i + 1]); z1 = Math.max(z1, p[i + 1]); }
   return [x0 - pad, z0 - pad, x1 + pad, z1 + pad];

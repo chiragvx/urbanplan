@@ -8,6 +8,8 @@ import { railHalfWidth, type RailPiece } from './railauto';
 import type { Deck } from './bays';
 
 const DECK = 7.5;
+/** a low bridge's slab: thin enough to lie over a sunk road's roof */
+const SLAB = 0.9;
 const GRADE = 0.035;
 const STEP = 3; // resample spacing (m) so heights follow the profile smoothly
 
@@ -37,12 +39,14 @@ function resample(p: Float32Array) {
   return { pts: new Float32Array(pts), nor, s: new Float32Array(s), len: acc };
 }
 
+type Tint = [number, number, number] | ((i: number) => [number, number, number]);
+
 /** Continuous strip between lateral offsets o0..o1 at heights y(i). Faces up. */
-function strip(gb: GeomBuilder, R: ReturnType<typeof resample>, o0: number, o1: number, y: (i: number) => number, rgb: [number, number, number]) {
+function strip(gb: GeomBuilder, R: ReturnType<typeof resample>, o0: number, o1: number, y: (i: number) => number, col: Tint) {
   const m = R.pts.length / 2;
   const base = gb.vertexCount;
   for (let i = 0; i < m; i++) {
-    const x = R.pts[i * 2], z = R.pts[i * 2 + 1], nx = R.nor[i * 2], nz = R.nor[i * 2 + 1], h = y(i);
+    const x = R.pts[i * 2], z = R.pts[i * 2 + 1], nx = R.nor[i * 2], nz = R.nor[i * 2 + 1], h = y(i), rgb = typeof col === 'function' ? col(i) : col;
     gb.v(x + nx * o0, h, z + nz * o0, 0, 1, 0, ...rgb, R.s[i] * 0.25, o0 * 0.25);
     gb.v(x + nx * o1, h, z + nz * o1, 0, 1, 0, ...rgb, R.s[i] * 0.25, o1 * 0.25);
   }
@@ -55,12 +59,12 @@ function strip(gb: GeomBuilder, R: ReturnType<typeof resample>, o0: number, o1: 
 }
 
 /** Continuous vertical wall at lateral offset o from yBottom(i) to yTop(i), facing side sign(o). */
-function sideWall(gb: GeomBuilder, R: ReturnType<typeof resample>, o: number, yb: (i: number) => number, yt: (i: number) => number, rgb: [number, number, number]) {
+function sideWall(gb: GeomBuilder, R: ReturnType<typeof resample>, o: number, yb: (i: number) => number, yt: (i: number) => number, col: Tint) {
   const m = R.pts.length / 2;
   const base = gb.vertexCount;
   const sg = o >= 0 ? 1 : -1;
   for (let i = 0; i < m; i++) {
-    const x = R.pts[i * 2], z = R.pts[i * 2 + 1], nx = R.nor[i * 2], nz = R.nor[i * 2 + 1];
+    const x = R.pts[i * 2], z = R.pts[i * 2 + 1], nx = R.nor[i * 2], nz = R.nor[i * 2 + 1], rgb = typeof col === 'function' ? col(i) : col;
     gb.v(x + nx * o, yb(i), z + nz * o, nx * sg, 0, nz * sg, ...rgb);
     gb.v(x + nx * o, yt(i), z + nz * o, nx * sg, 0, nz * sg, ...rgb);
   }
@@ -323,16 +327,16 @@ export function buildRail(tile: TileData, hf: Heightfield, roadCenters: { pts: F
   dropCrossovers(tile, R, paired, dropped);
   const ends = tile.rails.map((r) => [key(r.pts[0], r.pts[1]), key(r.pts[r.pts.length - 2], r.pts[r.pts.length - 1])]);
   weldEnds(R, ends, dropped, tile.rails.map(both));
-  const off = new Map<string, number>();
+  const off = new Map<string, number>(), up = (r: TileData['rails'][number]) => (r.bridge || r.layer > 0) && !r.low;
   tile.rails.forEach((r, i) => {
     if (r.tunnel || (r as { zs?: Float32Array }).zs) return;
-    const d = r.bridge || r.layer > 0 ? r.deck ?? DECK * Math.max(1, r.layer) : 0;
+    const d = up(r) ? r.deck ?? DECK * Math.max(1, r.layer) : 0;
     for (const k of ends[i]) off.set(k, Math.max(off.get(k) ?? 0, d));
   });
   for (let iter = 0; iter < 40; iter++) {
     let changed = false;
     tile.rails.forEach((r, i) => {
-      if (r.bridge || r.layer > 0 || (r as { zs?: Float32Array }).zs) return;
+      if (up(r) || (r as { zs?: Float32Array }).zs) return;
       const [a, b] = ends[i];
       const oa = off.get(a) ?? 0, ob = off.get(b) ?? 0;
       const na = Math.max(oa, ob - GRADE * R[i].len), nb = Math.max(ob, oa - GRADE * R[i].len);
@@ -349,31 +353,36 @@ export function buildRail(tile: TileData, hf: Heightfield, roadCenters: { pts: F
     if ((r.tunnel && !r.zs) || dropped[i] || R[i].pts.length < 4) return; // (an auto tunnel's track runs in to its portals)
     const RS = R[i], m = RS.pts.length / 2;
     const oa = off.get(ends[i][0]) ?? 0, ob = off.get(ends[i][1]) ?? 0;
-    const lifted = r.bridge || r.layer > 0;
+    const lifted = up(r);
     const p0 = [RS.pts[0], RS.pts[1]], p1 = [RS.pts[m * 2 - 2], RS.pts[m * 2 - 1]];
     const za = T(p0[0], p0[1]) + oa, zb = T(p1[0], p1[1]) + ob;
     // per-sample height; lifted pieces run straight between their ends (never dipping into valleys)
     const ys = new Float32Array(m), gs = new Float32Array(m), own = levelAlong(r);
     for (let k = 0; k < m; k++) gs[k] = T(RS.pts[k * 2], RS.pts[k * 2 + 1]);
     const deck = lifted && both(r) ? deckLevel(gs, r.deck ?? DECK, za, zb) : null;
+    // (a railway comes down from a bridge at its steady grade and is on the ground from there; a low bridge runs straight from bank to bank)
+    const lift = new Float32Array(m), ga = gs[0], gz = gs[m - 1];
+    if (!lifted && !own) for (let k = 0; k < m; k++) lift[k] = r.metro ? oa + (ob - oa) * (RS.len ? RS.s[k] / RS.len : 0) : Math.max(0, oa - GRADE * RS.s[k], ob - GRADE * (RS.len - RS.s[k]));
     for (let k = 0; k < m; k++) {
       const t = RS.len ? RS.s[k] / RS.len : 0;
       // its own level: the ground is cut / filled to it (or isn't drawn, cut deep), so no clamping to it
-      ys[k] = own ? own(t) + 0.3 : deck ? deck[k] : lifted ? Math.max(za + (zb - za) * t, gs[k] + (r.deck ?? DECK) * 0.8) : gs[k] + oa + (ob - oa) * t + 0.3;
+      ys[k] = own ? own(t) + 0.3 : deck ? deck[k] : lifted ? Math.max(za + (zb - za) * t, gs[k] + (r.deck ?? DECK) * 0.8) : r.metro ? gs[k] + lift[k] + 0.3 : (r.low ? Math.max(ga + (gz - ga) * t, gs[k]) : gs[k]) + Math.max(lift[k], 0.3);
     }
     decks.push({ pts: RS.pts, ys, w: railHalfWidth(r, paired[i]) });
-    const elevated = (k: number) => ys[k] - gs[k] > 2.5;
-    const anyElevated = Array.from(ys).some((y, k) => y - gs[k] > 2.5);
+    const elevated = (k: number) => (r.low ? lift[k] : ys[k] - gs[k]) > 2.5;
+    const anyElevated = Array.from(ys).some((_, k) => elevated(k));
     // half width: from the asset's formation, else a double-track viaduct when the twin was merged in
     const w = railHalfWidth(r, paired[i]);
-    const bedCol = rgbHex(anyElevated || r.metro ? 0xc4c4c2 : 0xb4b2ae);
-    const wallCol = rgbHex(anyElevated ? 0xcbcbc9 : 0xaaa8a4);
+    // (a railway's long piece is a viaduct only where it's off the ground)
+    const [bedUp, bedDown, wallUp, wallDown] = [0xc4c4c2, 0xb4b2ae, 0xcbcbc9, 0xaaa8a4].map(rgbHex), high = (k: number) => (r.metro ? anyElevated : elevated(k));
+    const bedCol: Tint = (k) => (r.metro || high(k) ? bedUp : bedDown), wallCol: Tint = (k) => (high(k) ? wallUp : wallDown);
     strip(ballast, RS, -w, w, (k) => ys[k], bedCol);
-    const bottom = (k: number) => (elevated(k) ? ys[k] - 1.6 : Math.min(gs[k], ys[k] - 0.3) - 0.3);
+    const bottom = (k: number) => (elevated(k) ? ys[k] - 1.6 : r.low ? ys[k] - SLAB : Math.min(gs[k], ys[k] - 0.3) - 0.3);
     sideWall(structure, RS, w, bottom, (k) => ys[k], wallCol);
     sideWall(structure, RS, -w, bottom, (k) => ys[k], wallCol);
+    if (r.low && !anyElevated) strip(structure, RS, w, -w, bottom, rgbHex(0xa9a9a7));
     if (anyElevated) {
-      strip(structure, RS, w, -w, (k) => (elevated(k) ? ys[k] - 1.6 : gs[k] - 0.3), rgbHex(0xa9a9a7)); // underside
+      strip(structure, RS, w, -w, (k) => (elevated(k) ? ys[k] - 1.6 : r.low ? bottom(k) : gs[k] - 0.3), rgbHex(0xa9a9a7)); // underside
       sideWall(structure, RS, w, (k) => ys[k], (k) => ys[k] + (elevated(k) ? 1.1 : 0), rgbHex(0xd2d2d0));
       sideWall(structure, RS, -w, (k) => ys[k], (k) => ys[k] + (elevated(k) ? 1.1 : 0), rgbHex(0xd2d2d0));
     }
@@ -383,15 +392,16 @@ export function buildRail(tile: TileData, hf: Heightfield, roadCenters: { pts: F
       for (const g of [-hg, hg]) strip(steel, RS, c + g - 0.05, c + g + 0.05, (k) => ys[k] + 0.18, [1, 1, 1]);
     }
 
-    // pillars every 30 m under elevated stretches
-    if (anyElevated) {
+    // pillars every 30 m under elevated stretches, and under a longer low bridge where the ground drops away
+    const stands = (k: number) => elevated(k) || (!!r.low && RS.len > 35 && ys[k] - gs[k] > 2.5);
+    if (anyElevated || r.low) {
       for (let s = 15; s < RS.len; s += 30) {
         let k = 0;
         while (k < m - 1 && RS.s[k + 1] < s) k++;
-        if (!elevated(k)) continue;
+        if (!stands(k)) continue;
         const x = RS.pts[k * 2], z = RS.pts[k * 2 + 1];
         const yaw = Math.atan2(-RS.nor[k * 2], RS.nor[k * 2 + 1]);
-        const top = ys[k] - 1.6;
+        const top = bottom(k);
         structure.box(x, z, gs[k] - 1, top - 0.7, 1.8, paired[i] || (r.tracks ?? 1) > 1 ? 2.2 : r.metro ? 2.0 : 1.6, yaw, rgbHex(0xcbcbc9));
         structure.box(x, z, top - 0.7, top, 2.2, w * 2 * 0.9, yaw, rgbHex(0xbdbdbb));
       }
