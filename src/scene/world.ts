@@ -348,7 +348,7 @@ export class World {
       const r: TileData['rails'][number] = {
         pts: new Float32Array(pts),
         bridge: l.props.bridge === 1 || l.depth < -0.5, tunnel: l.depth > 3 || p?.structure === 'tunnel', layer: l.depth < -0.5 ? Math.max(1, Math.round(-l.depth / 7.5)) : 0,
-        service: l.props.service === 1, metro: layer === 'metro',
+        service: l.props.service === 1, metro: layer === 'metro', both: l.props.both === 1,
         ...(p ? { tracks: p.tracks, tc: p.tc, gauge: p.gauge, formation: p.formation, deck: l.depth < -0.5 ? -l.depth : undefined } : {}),
       };
       // a track drawn at grade: viaduct / at grade / tunnel worked out per stretch, as roads do (auto height)
@@ -387,7 +387,7 @@ export class World {
     for (const [group, layer] of [[this.rail, 'rail'], [this.metro, 'metro']] as const) {
       for (const c of [...group.children]) { group.remove(c); (c as THREE.Mesh).geometry.dispose(); }
       const t = { ...this.tile, rails: this.railsFromDoc(layer) };
-      const viaduct = layer === 'metro' ? [...this.C.mesher.geos.values()].filter((g) => g.s.viaduct).map((g) => ({ pts: g.pts, oneway: g.t.oneway })) : [];
+      const viaduct = layer === 'metro' && !t.rails.some((q) => q.both) ? [...this.C.mesher.geos.values()].filter((g) => g.s.viaduct).map((g) => ({ pts: g.pts, oneway: g.t.oneway })) : [];
       const r = buildRail(t, this.hf, viaduct);
       for (const [gb, mat, cast] of [[r.ballast, M.paving, false], [r.structure, M.concrete, true], [r.steel, M.steel, false]] as const) {
         if (!gb.vertexCount) continue;

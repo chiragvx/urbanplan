@@ -118,12 +118,27 @@ function smoothShift(shift: (number[] | null)[], win: number): number[][] {
 }
 
 /**
+ * Level of a line that runs the length of a city (one piece, not one per bridge): `up` over the highest ground near by,
+ * eased along, and meeting the levels given at its ends.
+ */
+function deckLevel(g: Float32Array, up: number, za: number, zb: number): Float32Array {
+  const m = g.length, top = new Float32Array(m), ease = (a: Float32Array, r: number) => { const o = new Float32Array(m), c = new Float64Array(m + 1); for (let k = 0; k < m; k++) c[k + 1] = c[k] + a[k]; for (let k = 0; k < m; k++) { const w = Math.min(r, k, m - 1 - k); o[k] = (c[k + w + 1] - c[k - w]) / (2 * w + 1); } return o; };
+  for (let k = 0; k < m; k++) { let t = -Infinity; for (let i = Math.max(0, k - 12); i <= Math.min(m - 1, k + 12); i++) t = Math.max(t, g[i]); top[k] = t + up; }
+  const y = ease(ease(top, 24), 24), da = za - y[0], db = zb - y[m - 1], ramp = (d: number) => { const u = Math.max(0, 1 - (d * STEP) / 150); return u * u * (3 - 2 * u); };
+  for (let k = 0; k < m; k++) y[k] = Math.max(y[k] + da * ramp(k) + db * ramp(m - 1 - k), g[k] + up * 0.8);
+  return y;
+}
+
+/** Placed by the bake already: one line for both tracks, on its road's middle (tools/rail/metro-road.ts). */
+const both = (r: TileData['rails'][number]) => !!r.both;
+
+/**
  * Metro: OSM maps one way per direction. Pair parallel tracks (keep the lower index, drop its twin)
  * and move the kept line onto their midline → one double-track viaduct.
  */
 function mergeMetroPairs(tile: TileData, R: RS[], paired: boolean[], dropped: boolean[]) {
   // OSM metro lines come one track per way; lines drawn from an asset already carry both tracks
-  const metro = tile.rails.map((r, i) => (r.metro && r.tracks === undefined ? i : -1)).filter((i) => i >= 0);
+  const metro = tile.rails.map((r, i) => (r.metro && r.tracks === undefined && !both(r) ? i : -1)).filter((i) => i >= 0);
   const CELL = 12;
   const grid = new Map<string, [number, number][]>();
   for (const i of metro) for (let k = 0; k < R[i].pts.length / 2; k++) {
@@ -180,7 +195,7 @@ function snapToRoads(tile: TileData, R: RS[], roads: { pts: Float32Array; oneway
   });
   let snapped = 0;
   tile.rails.forEach((r, i) => {
-    if (!r.metro || dropped[i] || r.tracks !== undefined) return;
+    if (!r.metro || dropped[i] || r.tracks !== undefined || both(r)) return;
     const P = R[i], m = P.pts.length / 2;
     const shift: (number[] | null)[] = [];
     for (let k = 0; k < m; k++) {
@@ -221,7 +236,7 @@ function snapToRoads(tile: TileData, R: RS[], roads: { pts: Float32Array; oneway
 function dropCrossovers(tile: TileData, R: RS[], paired: boolean[], dropped: boolean[]) {
   const keep = tile.rails.map((r, i) => (r.metro && !dropped[i] && R[i].len > 250 ? i : -1)).filter((i) => i >= 0);
   tile.rails.forEach((r, i) => {
-    if (!r.metro || dropped[i] || R[i].len > 250 || r.tracks !== undefined) return; // short pieces only: crossovers, sidings, station tracks
+    if (!r.metro || dropped[i] || R[i].len > 250 || r.tracks !== undefined || both(r)) return; // short pieces only: crossovers, sidings, station tracks
     const P = R[i], m = P.pts.length / 2;
     let inside = 0;
     for (let k = 0; k < m; k++) {
@@ -239,7 +254,7 @@ function dropCrossovers(tile: TileData, R: RS[], paired: boolean[], dropped: boo
 }
 
 /** After moving pieces independently, weld shared endpoints back together (taper over ~30 m). */
-function weldEnds(R: RS[], ends: string[][], dropped: boolean[]) {
+function weldEnds(R: RS[], ends: string[][], dropped: boolean[], fixed: boolean[]) {
   // group endpoints that share an OSM node OR now lie within 8 m (a merged line can hop between twins)
   const items: [number, number][] = [];
   ends.forEach((_e, i) => { if (!dropped[i]) items.push([i, 0], [i, 1]); });
@@ -257,9 +272,12 @@ function weldEnds(R: RS[], ends: string[][], dropped: boolean[]) {
   for (const g of groups.values()) {
     if (g.length < 2) continue;
     let ax = 0, az = 0;
-    for (const [i, j] of g) { const m = R[i].pts.length / 2, k = j ? m - 1 : 0; ax += R[i].pts[k * 2]; az += R[i].pts[k * 2 + 1]; }
-    ax /= g.length; az /= g.length;
+    // (a line placed by the bake stays: the others come to it)
+    const hold = g.filter(([i]) => fixed[i]), to = hold.length ? hold : g;
+    for (const [i, j] of to) { const m = R[i].pts.length / 2, k = j ? m - 1 : 0; ax += R[i].pts[k * 2]; az += R[i].pts[k * 2 + 1]; }
+    ax /= to.length; az /= to.length;
     for (const [i, j] of g) {
+      if (fixed[i]) continue;
       const P = R[i], m = P.pts.length / 2, k0 = j ? m - 1 : 0;
       const dx = ax - P.pts[k0 * 2], dz = az - P.pts[k0 * 2 + 1];
       for (let k = 0; k < m; k++) {
@@ -299,12 +317,12 @@ export function buildRail(tile: TileData, hf: Heightfield, roadCenters: { pts: F
 
   // Endpoint lifts: elevated pieces lift their ends, relaxed along ground pieces so approaches stay gentle.
   const R = tile.rails.map((r) => resample(r.pts));
-  const paired = tile.rails.map(() => false), dropped = tile.rails.map(() => false);
+  const paired = tile.rails.map(both), dropped = tile.rails.map(() => false);
   mergeMetroPairs(tile, R, paired, dropped);
   snapToRoads(tile, R, roadCenters, dropped);
   dropCrossovers(tile, R, paired, dropped);
   const ends = tile.rails.map((r) => [key(r.pts[0], r.pts[1]), key(r.pts[r.pts.length - 2], r.pts[r.pts.length - 1])]);
-  weldEnds(R, ends, dropped);
+  weldEnds(R, ends, dropped, tile.rails.map(both));
   const off = new Map<string, number>();
   tile.rails.forEach((r, i) => {
     if (r.tunnel || (r as { zs?: Float32Array }).zs) return;
@@ -336,11 +354,12 @@ export function buildRail(tile: TileData, hf: Heightfield, roadCenters: { pts: F
     const za = T(p0[0], p0[1]) + oa, zb = T(p1[0], p1[1]) + ob;
     // per-sample height; lifted pieces run straight between their ends (never dipping into valleys)
     const ys = new Float32Array(m), gs = new Float32Array(m), own = levelAlong(r);
+    for (let k = 0; k < m; k++) gs[k] = T(RS.pts[k * 2], RS.pts[k * 2 + 1]);
+    const deck = lifted && both(r) ? deckLevel(gs, r.deck ?? DECK, za, zb) : null;
     for (let k = 0; k < m; k++) {
-      const x = RS.pts[k * 2], z = RS.pts[k * 2 + 1], t = RS.len ? RS.s[k] / RS.len : 0;
-      gs[k] = T(x, z);
+      const t = RS.len ? RS.s[k] / RS.len : 0;
       // its own level: the ground is cut / filled to it (or isn't drawn, cut deep), so no clamping to it
-      ys[k] = own ? own(t) + 0.3 : lifted ? Math.max(za + (zb - za) * t, gs[k] + (r.deck ?? DECK) * 0.8) : gs[k] + oa + (ob - oa) * t + 0.3;
+      ys[k] = own ? own(t) + 0.3 : deck ? deck[k] : lifted ? Math.max(za + (zb - za) * t, gs[k] + (r.deck ?? DECK) * 0.8) : gs[k] + oa + (ob - oa) * t + 0.3;
     }
     decks.push({ pts: RS.pts, ys, w: railHalfWidth(r, paired[i]) });
     const elevated = (k: number) => ys[k] - gs[k] > 2.5;

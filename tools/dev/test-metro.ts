@@ -12,7 +12,7 @@ const ok = (c: boolean, m: string) => { n++; if (!c) { bad++; console.log('FAIL'
 const gz = (f: string) => JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString());
 for (const city of ['pune', 'mumbai']) {
   const dir = path.join('public', 'regions', city), M = gz(path.join(dir, 'metro.json.gz')), G = gz(path.join(dir, 'global.json.gz')), S = M.stations as Station[];
-  const rails = G.lines.filter((l: any) => l.kind === 'line' && l.layer === 'metro').map((l: any) => ({ pts: new Float32Array(l.pts), bridge: l.props.bridge === 1, tunnel: l.depth > 3, layer: l.depth < -0.5 ? 1 : 0, service: l.props.service === 1, metro: true }));
+  const rails = G.lines.filter((l: any) => l.kind === 'line' && l.layer === 'metro').map((l: any) => ({ pts: new Float32Array(l.pts), bridge: l.props.bridge === 1, tunnel: l.depth > 3, layer: l.depth < -0.5 ? 1 : 0, service: l.props.service === 1, both: l.props.both === 1, metro: true }));
   const flat = { sample: () => 0, sampleSurface: () => 0 };
   const { decks } = buildRail({ rails } as never, flat as never);
   let far = 0;
@@ -34,6 +34,11 @@ for (const city of ['pune', 'mumbai']) {
     ok(buildStations(gb, [s], decks, () => 0).length === 1 && gb.pos.every(Number.isFinite), `${city}: ${s.name} builds`);
   }
   for (const s of S.filter((q) => q.under)) ok((s.ent?.length ?? 0) > 0, `${city}: ${s.name} has no entrance`);
+  // over hilly ground (a made-up one) every viaduct keeps near its height over it, without steep stretches
+  const hill = (x: number, z: number) => 14 * Math.sin(x / 700) + 10 * Math.cos(z / 900), H = buildRail({ rails: rails.filter((r: any) => r.both && r.bridge) } as never, { sample: hill, sampleSurface: hill } as never).decks;
+  let hi = 0, lo = 99, steep = 0;
+  for (const D of H) for (let k = 0; k < D.ys.length; k++) { const h = D.ys[k] - hill(D.pts[k * 2], D.pts[k * 2 + 1]); hi = Math.max(hi, h); lo = Math.min(lo, h); if (k) steep = Math.max(steep, Math.abs(D.ys[k] - D.ys[k - 1]) / (Math.hypot(D.pts[k * 2] - D.pts[k * 2 - 2], D.pts[k * 2 + 1] - D.pts[k * 2 - 1]) || 1)); }
+  ok(H.length > 0 && hi < 13 && lo > 5.5 && steep < 0.06, `${city}: viaducts stand ${lo.toFixed(1)}-${hi.toFixed(1)} m over the ground, up to ${(steep * 100).toFixed(1)}% steep`);
   // each line's viaduct is there all along (the twin tracks merge into one: neither may vanish)
   for (const l of M.lines) {
     const gaps: string[] = [];

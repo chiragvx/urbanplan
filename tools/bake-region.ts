@@ -764,8 +764,15 @@ fs.writeFileSync(path.join(outDir, 'region.json'), JSON.stringify({
   if (at >= 0) ix.regions[at] = entry; else ix.regions.push(entry);
   fs.writeFileSync(f, JSON.stringify(ix, null, 1));
 }
+// fewer bend points on the roads (tools/roads/thin.ts), before what stands beside them is placed
+const step = (name: string, file: string) => { const js = path.join('tools', 'dev', name + '.mjs'); execFileSync(process.execPath, [path.join('node_modules', 'esbuild', 'bin', 'esbuild'), file, '--bundle', '--platform=node', '--format=esm', '--outfile=' + js, '--log-level=warning'], { stdio: 'inherit' }); execFileSync(process.execPath, ['--max-old-space-size=6000', js, R.id], { stdio: 'inherit' }); };
+step('thin', path.join('tools', 'roads', 'thin.ts'));
 // metro and railway stations, their lines, and the buildings that stood in for them (tools/rail; the railway's look up the metro's)
-if (fs.existsSync(path.join('data', 'raw', 'rail', 'osm.json'))) for (const f of ['stations.mjs', 'railway.mjs']) execFileSync(process.execPath, [path.join('tools', 'rail', f), R.id], { stdio: 'inherit' });
+if (fs.existsSync(path.join('data', 'raw', 'rail', 'osm.json'))) {
+  execFileSync(process.execPath, [path.join('tools', 'rail', 'stations.mjs'), R.id], { stdio: 'inherit' });
+  step('metro-road', path.join('tools', 'rail', 'metro-road.ts')); // the metro onto the middle of its roads
+  execFileSync(process.execPath, [path.join('tools', 'rail', 'railway.mjs'), R.id], { stdio: 'inherit' });
+}
 // airports: their parts, the level ground under them, and the plain buildings they draw themselves (tools/airport)
 if (fs.existsSync(path.join('data', 'raw', 'airport', 'osm.json'))) execFileSync(process.execPath, [path.join('tools', 'airport', 'airport.mjs'), R.id], { stdio: 'inherit' });
 log('done');

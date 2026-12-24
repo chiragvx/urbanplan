@@ -8,6 +8,8 @@ export interface Rail extends Line {
   bridge: boolean; tunnel: boolean; layer: number; service: boolean; metro: boolean;
   /** drawn from a catalogue asset: tracks, track centres, gauge (m), formation width, deck height above ground */
   tracks?: number; tc?: number; gauge?: number; formation?: number; deck?: number;
+  /** metro: this one line is both its tracks, already on its road's middle */
+  both?: boolean;
 }
 
 export interface TileData {
