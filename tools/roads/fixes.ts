@@ -113,7 +113,7 @@ export class City {
 }
 
 /** Why a set of changes can't go into the city, or null. */
-function wrong(C: City, next: Objs, near: Set<string>): string | null {
+export function wrong(C: City, next: Objs, near: Set<string>): string | null {
   const num = (...v: unknown[]) => v.every((x) => typeof x === 'number' && Number.isFinite(x));
   const js = new Set<string>(); for (const k of near) for (const o of C.piece(k).objs) if (o.kind === 'junction') js.add(o.id);
   for (const [id, o] of Object.entries(next)) if (o?.kind === 'junction') js.add(id); else if (!o) js.delete(id);

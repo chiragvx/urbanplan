@@ -610,41 +610,115 @@ export function importNetwork(inp: ImportInput): Network {
 
   // ===== B. dual carriageways =====
   {
-    const cand = [...G.edges.values()].filter((e) => e.oneway && !e.roundabout && !e.link && RANK[e.cls] <= 6 && polyLen(e.pts) > 2);
-    const grid = new SegGrid(30);
-    for (const e of cand) grid.add(e.id, e.pts);
-    const candSet = new Set(cand.map((e) => e.id));
     type M = { p: V2; q: V2; d: number; f: number };
-    const matches = new Map<number, (M | null)[]>();
-    const samples = new Map<number, { p: V2; dir: V2 }[]>();
-    for (const e of cand) {
-      const pts = resample(e.pts, 4);
-      const S = pts.map((p, i) => ({ p, dir: norm(sub(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)])) }));
-      samples.set(e.id, S);
-      const list: (M | null)[] = [];
-      for (const s of S) {
-        let best: M | null = null;
-        for (const fid of grid.query(s.p, 34)) {
-          if (fid === e.id || !candSet.has(fid)) continue;
-          const f = G.edges.get(fid)!;
-          if (f.cls !== e.cls && Math.abs(RANK[f.cls] - RANK[e.cls]) > 1) continue;
-          if (e.name && f.name && e.name !== f.name) continue;
-          if (f.bridge !== e.bridge || f.layer !== e.layer || f.tunnel !== e.tunnel) continue; // a deck and the road below aren't two halves of one road
-          const nr = nearestOnPoly(f.pts, s.p);
-          if (nr.d < 3 || nr.d > 32) continue;
-          if (dot(s.dir, nr.dir) > -0.8) continue;
-          const v = norm(sub(nr.p, s.p));
-          if (Math.abs(dot(v, s.dir)) > 0.45) continue;
-          const right: V2 = [-s.dir[1], s.dir[0]]; // opposite carriageway is on the right (left-hand traffic)
-          if (dot(v, right) <= 0) continue;
-          if (!best || nr.d < best.d) best = { p: s.p, q: nr.p, d: nr.d, f: fid };
-        }
-        list.push(best);
+    type S = { p: V2; dir: V2 };
+    const isCand = (e: E) => e.oneway && !e.roundabout && !e.link && RANK[e.cls] <= 6 && polyLen(e.pts) > 2;
+    const samplesOf = (e: E): S[] => { const pts = resample(e.pts, 4); return pts.map((p, i) => ({ p, dir: norm(sub(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(i - 1, 0)])) })); };
+    let cand: E[] = [], grid = new SegGrid(30), candSet = new Set<number>();
+    const samples = new Map<number, S[]>(), matches = new Map<number, (M | null)[]>();
+    const index = () => { cand = [...G.edges.values()].filter(isCand); grid = new SegGrid(30); for (const e of cand) grid.add(e.id, e.pts); candSet = new Set(cand.map((e) => e.id)); };
+    /** "X Underpass" or "X Flyover" goes on as X: whether they're on one level is looked at by itself. */
+    const plain = (n: string) => n.replace(/\s+(underpass|subway|flyover|over ?bridge|bridge)$/i, '');
+    /** The other carriageway beside each point of `e`. `loose`: for the short pieces at a crossing or where the two halves
+     *  come together, which stand at an angle, or end a little before or after each other. */
+    const matchOf = (e: E, loose?: Set<number>): (M | null)[] => samples.get(e.id)!.map((s) => {
+      let best: M | null = null;
+      for (const fid of grid.query(s.p, loose ? 42 : 34)) {
+        if (fid === e.id || !candSet.has(fid) || (loose && !loose.has(fid))) continue;
+        const f = G.edges.get(fid)!;
+        if (f.cls !== e.cls && Math.abs(RANK[f.cls] - RANK[e.cls]) > 1) continue;
+        const same = plain(e.name) === plain(f.name);
+        if (!same && (loose || (e.name && f.name))) continue;
+        if (f.bridge !== e.bridge || f.layer !== e.layer || f.tunnel !== e.tunnel) continue; // a deck and the road below aren't two halves of one road
+        const nr = nearestOnPoly(f.pts, s.p);
+        if (nr.d > (loose ? 36 : 32) || (nr.d < 3 && !(same && e.name) && !(loose && [f.a, f.b].some((n) => n === e.a || n === e.b)))) continue;
+        if (dot(s.dir, nr.dir) > (loose ? -0.35 : -0.8)) continue;
+        const right: V2 = [-s.dir[1], s.dir[0]]; // opposite carriageway is on the right (left-hand traffic)
+        const v = norm(sub(nr.p, s.p));
+        if (!loose && nr.d >= 3 && Math.abs(dot(v, s.dir)) > 0.45) continue;
+        if (dot(v, right) <= 0 && nr.d >= 3) continue;
+        const side = Math.max(0, dot(sub(nr.p, s.p), right)); // (across the road only: the other half may end further on)
+        if (!best || nr.d < best.d) best = { p: s.p, q: loose ? [s.p[0] + right[0] * side, s.p[1] + right[1] * side] : nr.p, d: nr.d, f: fid };
       }
-      matches.set(e.id, list);
+      return best;
+    });
+    const SHORT = 60, RUN = 30, SIDE = 80; // metres: a piece that goes with the road it is part of; the least the halves of a piece must run apart, or side by side, to be cut there
+    // a long piece whose two halves part (or meet) along it is cut there, so each stretch is one thing or the other
+    index();
+    let parted = 0;
+    const parts: [E, V2[]][] = [];
+    for (const e of cand) {
+      const L = polyLen(e.pts);
+      if (L < RUN + SIDE) continue;
+      samples.set(e.id, samplesOf(e));
+      const m = matchOf(e).map(Boolean), step = L / Math.max(1, m.length - 1), least = (on: boolean) => Math.ceil((on ? SIDE : RUN) / step);
+      // gaps and bits shorter than that count as what is around them
+      const runs: { on: boolean; n: number }[] = [];
+      for (const on of m) { const r = runs[runs.length - 1]; if (r && r.on === on) r.n++; else runs.push({ on, n: 1 }); }
+      for (;;) {
+        const i = runs.reduce((a, r, x) => (r.n < least(r.on) && (a < 0 || r.n < runs[a].n) ? x : a), -1);
+        if (i < 0 || runs.length < 2) break;
+        runs[i].on = !runs[i].on;
+        for (let x = runs.length - 1; x > 0; x--) if (runs[x].on === runs[x - 1].on) { runs[x - 1].n += runs[x].n; runs.splice(x, 1); }
+      }
+      let at = 0;
+      if (runs.length > 1) parts.push([e, runs.slice(0, -1).map((r) => samples.get(e.id)![(at += r.n)].p)]);
     }
-    const halves = cand.filter((e) => { const m = matches.get(e.id)!; const k = m.filter(Boolean).length; return k >= 2 && k >= m.length * 0.5; });
-    const isHalf = new Set(halves.map((e) => e.id));
+    for (const [e, cuts] of parts) {
+      let cur = e;
+      for (const c of cuts) {
+        const nr = nearestOnPoly(cur.pts, c);
+        if (nr.s < 10 || polyLen(cur.pts) - nr.s < 10) continue;
+        const n = G.split(cur, nr.i, nr.t);
+        cur = G.incident(n.id).find((g) => g.a === n.id)!;
+        parted++;
+      }
+    }
+    index();
+    for (const e of cand) { samples.set(e.id, samplesOf(e)); matches.set(e.id, matchOf(e)); }
+    const enough = (m: (M | null)[], ok: (id: number) => boolean) => { const k = m.filter((q) => q && ok(q.f)).length; return k >= Math.min(2, m.length) && k >= m.length * 0.5; };
+    const isHalf = new Set(cand.filter((e) => enough(matches.get(e.id)!, () => true)).map((e) => e.id));
+    /** The pieces the same carriageway goes on as, at one of its ends. */
+    const onward = (e: E, n: number) => {
+      const de = n === e.b ? norm(sub(e.pts[e.pts.length - 1], e.pts[e.pts.length - 2])) : norm(sub(e.pts[1], e.pts[0]));
+      return G.incident(n).filter((g) => {
+        if (g.id === e.id || !candSet.has(g.id) || !((n === e.b && n === g.a) || (n === e.a && n === g.b)) || (e.name && g.name && plain(e.name) !== plain(g.name))) return false;
+        return dot(de, n === g.a ? norm(sub(g.pts[1], g.pts[0])) : norm(sub(g.pts[g.pts.length - 1], g.pts[g.pts.length - 2]))) > 0.6;
+      });
+    };
+    /** Bends too much for a stretch of road: an arc of a roundabout that isn't marked as one. */
+    const bends = (e: E) => { const p = e.pts, n = p.length - 1; return dot(norm(sub(p[1], p[0])), norm(sub(p[n], p[n - 1]))) < 0.75; };
+    // a short piece goes with the road it is part of, when the other half has one there too
+    let joined = 0;
+    for (let round = 0; round < 6; round++) {
+      const next = cand.filter((e) => !isHalf.has(e.id) && polyLen(e.pts) < SHORT && !bends(e) && [e.a, e.b].some((n) => onward(e, n).some((g) => isHalf.has(g.id))));
+      const pool = new Set([...isHalf, ...next.map((e) => e.id)]), got = new Map<number, (M | null)[]>();
+      for (const e of next) { const m = matchOf(e, pool); if (enough(m, () => true)) got.set(e.id, m); }
+      for (let more = true; more;) { more = false; for (const [id, m] of got) if (!enough(m, (f) => isHalf.has(f) || got.has(f))) { got.delete(id); more = true; } }
+      if (!got.size) break;
+      for (const [id, m] of got) { isHalf.add(id); matches.set(id, m); }
+      joined += got.size;
+    }
+    // and a short joined bit in the middle of two roads that run apart stays apart
+    let freed = 0;
+    {
+      const seen = new Set<number>();
+      for (const id0 of [...isHalf]) {
+        if (seen.has(id0)) continue;
+        const comp = [id0]; seen.add(id0);
+        let open = 0, len = 0;
+        for (let k = 0; k < comp.length; k++) {
+          const e = G.edges.get(comp[k])!, near = new Set(matches.get(e.id)!.filter((m) => m && isHalf.has(m.f)).map((m) => m!.f));
+          len += polyLen(e.pts);
+          for (const n of [e.a, e.b]) for (const g of onward(e, n)) if (isHalf.has(g.id)) near.add(g.id); else if (polyLen(g.pts) > SHORT) open++;
+          for (const f of near) if (!seen.has(f)) { seen.add(f); comp.push(f); }
+        }
+        if (len < 2 * SHORT && open >= 3) { for (const id of comp) isHalf.delete(id); freed += comp.length; }
+      }
+      for (let more = true; more;) { more = false; for (const id of [...isHalf]) if (!enough(matches.get(id)!, (f) => isHalf.has(f))) { isHalf.delete(id); freed++; more = true; } }
+    }
+    const halves = cand.filter((e) => isHalf.has(e.id));
+    log(`dual carriageways: ${parted} cut where the halves part, ${joined} short pieces go with their road, ${freed} left apart`);
     // partner counts
     const partners = new Map<number, Map<number, number>>();
     for (const e of halves) {
@@ -661,7 +735,7 @@ export function importNetwork(inp: ImportInput): Network {
       while (q.length) {
         const id = q.pop()!;
         const e = G.edges.get(id)!, c = color.get(id)!;
-        for (const [f, k] of partners.get(id)!) if (k >= 2 && !color.has(f)) { color.set(f, 1 - c); q.push(f); }
+        for (const [f, k] of partners.get(id)!) if (k >= Math.min(2, samples.get(id)!.length) && !color.has(f)) { color.set(f, 1 - c); q.push(f); }
         for (const n of [e.a, e.b]) for (const g of G.incident(n)) {
           if (g.id === id || !isHalf.has(g.id) || color.has(g.id)) continue;
           const de = n === e.b ? norm(sub(e.pts[e.pts.length - 1], e.pts[e.pts.length - 2])) : norm(sub(e.pts[1], e.pts[0]));
@@ -709,13 +783,14 @@ export function importNetwork(inp: ImportInput): Network {
       if (map.has(n) || keptNodes.has(n)) continue;
       const node = G.nodes.get(n)!;
       let best: { e: E; nr: ReturnType<typeof nearestOnPoly>; score: number } | null = null;
-      for (const id of kgrid.query([node.x, node.z], 30)) {
+      const own = partners.get(f.id)!; // its own other half may stand further off, where they come together
+      for (const id of kgrid.query([node.x, node.z], 40)) {
         const e = G.edges.get(id);
         if (!e || !keptIds.has(id)) continue;
         const nr = nearestOnPoly(e.pts, [node.x, node.z]);
-        if (nr.d >= 30) continue;
+        if (nr.d >= (e.wayIds.some((w) => f.wayIds.includes(w)) && own.size ? 40 : 30)) continue;
         // the same road at the same level first — not a flyover running down the merged centre line above it
-        const score = nr.d + (e.bridge !== f.bridge || e.layer !== f.layer || e.tunnel !== f.tunnel ? 60 : 0) + (e.name && f.name && e.name !== f.name ? 30 : 0);
+        const score = nr.d + (e.bridge !== f.bridge || e.layer !== f.layer || e.tunnel !== f.tunnel ? 60 : 0) + (e.name && f.name && plain(e.name) !== plain(f.name) ? 30 : 0);
         if (!best || score < best.score) best = { e, nr, score };
       }
       if (!best) continue;

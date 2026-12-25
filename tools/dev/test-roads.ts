@@ -40,6 +40,8 @@ for (const city of ['pune', 'mumbai']) {
   if (fs.existsSync(path.join(before, city, 'p'))) {
     const W = read(path.join(before, city)); let far = 0, which = '', was = 0;
     const raised = new Set<string>(); for (const s of [...S.values(), ...W.S.values()]) if (s.elevated) raised.add(s.a).add(s.b);
+    // (places taken from a later bake, where the import joins divided roads better: take.ts; the rest is as it was)
+    const list = path.join('data', 'raw', 'roads', `taken-${city}.json`); if (fs.existsSync(list)) for (const id of JSON.parse(fs.readFileSync(list, 'utf8')) as string[]) for (const m of [W.S, W.J, S, J]) m.delete(id);
     ok(W.S.size === S.size && W.J.size === J.size && [...W.S.keys()].every((k) => S.has(k)) && [...W.J].every(([k, j]) => JSON.stringify(j) === JSON.stringify(J.has(k) ? { ...J.get(k), lift: j.lift } : null) && (J.get(k).lift === j.lift || J.get(k).lift < 0 || j.lift > 0 || raised.has(k))), `${city}: junctions or road ids changed`);
     let other = 0, wider = 0, narrower = 0;
     for (const [k, o] of W.S) { const s = S.get(k); if (!s) continue; was += o.path.length - 2; const { roof: _r, ...now } = offGround(s) || offGround(o) ? { ...s, ...flags(o, s) } : { ...s }; if (now.tunnel === false && !('tunnel' in o)) delete now.tunnel; if (JSON.stringify(o.parts) !== JSON.stringify(s.parts)) { if (oneWay(s) && oneWay(o) && wide(s) < wide(o)) narrower++; else wider++; now.parts = o.parts; } if (JSON.stringify({ ...o, path: 0 }) !== JSON.stringify({ ...now, path: 0 })) other++; if (o.path.length === s.path.length) continue; const A = samplePath(o.path, 12).pts as P2[], B = samplePath(s.path, 24).pts as P2[]; for (let i = 0; i < A.length; i += 3) { const d = off(A[i], B); if (d > far) { far = d; which = k; } } }

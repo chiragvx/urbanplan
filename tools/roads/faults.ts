@@ -32,7 +32,7 @@ const r1 = (v: number) => Math.round(v * 10) / 10;
 
 // ---------------- a city, piece by piece ----------------
 function pieceFaults(city: string, one: boolean) {
-  const dir = path.join('public', 'regions', city), M: RegionManifest = JSON.parse(fs.readFileSync(path.join(dir, 'region.json'), 'utf8')), cache = new Map<string, Piece>();
+  const dir = path.join(process.env.BAKE_OUT ?? path.join('public', 'regions'), city), M: RegionManifest = JSON.parse(fs.readFileSync(path.join(dir, 'region.json'), 'utf8')), cache = new Map<string, Piece>();
   const G = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, 'global.json.gz'))).toString());
   const piece = (i: number, j: number) => { const k = `${i}_${j}`; if (!cache.has(k)) { if (cache.size > 24) cache.delete(cache.keys().next().value!); const b = zlib.gunzipSync(fs.readFileSync(path.join(dir, 'p', k + '.bin.gz'))); cache.set(k, parsePiece({ json: zlib.gunzipSync(fs.readFileSync(path.join(dir, 'p', k + '.json.gz'))).toString(), bin: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer })); } return cache.get(k)!; };
   return (i: number, j: number) => {
@@ -82,7 +82,7 @@ if (!isMainThread) {
   parentPort!.on('message', (m: [number, number] | null) => { if (!m) process.exit(0); let r: unknown; try { r = f(m[0], m[1]); } catch (e) { r = { error: String((e as Error).stack) }; } parentPort!.postMessage({ at: m, r }); });
 } else if (process.argv.includes('--self')) process.exit(self() ? 1 : 0);
 else {
-  const city = process.argv[2] ?? 'pune', one = process.argv[3]?.split(',').map(Number), M = JSON.parse(fs.readFileSync(path.join('public', 'regions', city, 'region.json'), 'utf8')), t0 = Date.now();
+  const city = process.argv[2] ?? 'pune', one = process.argv[3]?.split(',').map(Number), M = JSON.parse(fs.readFileSync(path.join(process.env.BAKE_OUT ?? path.join('public', 'regions'), city, 'region.json'), 'utf8')), t0 = Date.now();
   const todo: [number, number][] = one ? [[one[0], one[1]]] : M.pieces.map((p: number[]) => [p[0], p[1]] as [number, number]), all: any[] = []; let roads = 0, left = todo.length; const errors: string[] = [];
   const n = Math.min(todo.length, Math.max(1, Math.min(8, os.cpus().length - 6)));
   await new Promise<void>((done) => { for (let k = 0; k < n; k++) { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { city, one: !!one } }), next = () => w.postMessage(todo.shift() ?? null); w.on('message', ({ at, r }: any) => { if (r.error) errors.push(`${at}: ${r.error}`); else { all.push(...r.places); roads += r.roads; } if (!--left) done(); next(); }); w.on('error', (e) => { errors.push(String(e)); if (!--left) done(); }); next(); } });
@@ -90,7 +90,7 @@ else {
   for (const p of all) p.quiet = p.faults.every((f: Fault) => f.kind === 'squeezed');
   const L = all.sort((a, b) => Number(a.quiet) - Number(b.quiet) || b.score - a.score || a.x - b.x || a.z - b.z), seenN = L.filter((p) => !p.quiet).length;
   const F = M.frame, ll = (x: number, z: number) => [F.lat0 - z / F.kz, F.lon0 + x / F.kx], url = (p: any) => { const [a, o] = ll(p.x, p.z); return `https://urbanplan-seven.vercel.app/map/?region=${city}&at=${a.toFixed(5)},${o.toFixed(5)},19`; };
-  const out = path.join('data', 'raw', 'faults'); fs.mkdirSync(out, { recursive: true });
+  const out = process.env.FAULTS_OUT ?? path.join('data', 'raw', 'faults'); // (BAKE_OUT and FAULTS_OUT: a trial bake's own list) fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, `${city}${one ? '-' + one.join('_') : ''}.json`), JSON.stringify(L.map((p, i) => ({ rank: i + 1, url: url(p), ...p, score: r1(p.score) }))));
   // the list Fix mode walks through
   if (!one) fs.writeFileSync(path.join(out, `${city}-list.json`), JSON.stringify({ made: new Date().toISOString(), places: L.map((p) => ({ x: p.x, z: p.z, score: r1(p.score), quiet: p.quiet || undefined, kinds: [...new Set(p.faults.map((f: Fault) => f.kind))], why: Object.fromEntries([...p.faults].reverse().map((f: Fault) => [f.kind, f.note])), name: p.faults[0].names.join(' / '), cls: p.faults[0].cls, note: p.faults[0].note, n: p.faults.length })) }));

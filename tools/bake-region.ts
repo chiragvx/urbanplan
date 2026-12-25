@@ -37,6 +37,7 @@ const F = regionFrame(R);
 const P: number = R.piece, CELL: number = R.cell;
 const rawDir = path.join('data', 'raw', 'region', R.id);
 // BAKE_OUT: bake somewhere else, to compare with what's live (default: public/regions)
+if (process.env.NET_ONLY && !process.env.BAKE_OUT) throw new Error('NET_ONLY needs BAKE_OUT');
 const outDir = path.join(process.env.BAKE_OUT ?? path.join('public', 'regions'), R.id);
 fs.rmSync(path.join(outDir, 'p'), { recursive: true, force: true });
 for (const f of ['global.json', 'overview.bin', 'osm-roads.json']) fs.rmSync(path.join(outDir, f), { force: true });
@@ -542,6 +543,8 @@ const net = importNetwork({
 log(`network: ${net.nodes.length.toLocaleString()} nodes, ${net.segments.length.toLocaleString()} pieces, ${Object.keys(net.types).length} road types`);
 const objs = networkObjects(net);
 const fingerprint = baseFingerprintOf(objs.map((o) => o.id));
+// NET_ONLY: just the road network, to a file, to try a change of the importer (with BAKE_OUT, so nothing live is touched)
+if (process.env.NET_ONLY) { fs.writeFileSync(process.env.NET_ONLY, JSON.stringify(objs)); log('network only: ' + process.env.NET_ONLY); process.exit(0); }
 
 // ---------------- cut the document into pieces ----------------
 const PAD = 64; // a section reaching this close to a piece belongs to it too (junctions at edges see their arms)
