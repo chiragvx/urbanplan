@@ -25,6 +25,7 @@
     "roads:ramps": "esbuild tools/roads/ramps.ts --bundle --platform=node --format=esm --outfile=tools/dev/ramps.mjs --log-level=warning && node --max-old-space-size=6000 tools/dev/ramps.mjs",
     "roads:underpass": "esbuild tools/roads/underpass.ts --bundle --platform=node --format=esm --outfile=tools/dev/underpass.mjs --log-level=warning && node --max-old-space-size=6000 tools/dev/underpass.mjs",
     "roads:take": "esbuild tools/roads/take.ts --bundle --platform=node --format=esm --outfile=tools/dev/take.mjs --log-level=warning && node --max-old-space-size=8000 tools/dev/take.mjs",
+    "roads:perimeter": "esbuild tools/roads/perimeter.ts --bundle --platform=node --format=esm --outfile=tools/dev/perimeter.mjs --log-level=warning && node --max-old-space-size=6000 tools/dev/perimeter.mjs",
     "roads:measure": "python tools/roads/measure/run.py",
     "roads:fixes": "esbuild tools/roads/fixes-cli.ts --bundle --platform=node --format=esm --outfile=tools/dev/fixes.mjs --log-level=warning && node --max-old-space-size=6000 tools/dev/fixes.mjs",
     "bake:thin": "esbuild tools/roads/thin.ts --bundle --platform=node --format=esm --outfile=tools/dev/thin.mjs --log-level=warning && node --max-old-space-size=6000 tools/dev/thin.mjs",

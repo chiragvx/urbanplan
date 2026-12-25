@@ -63,11 +63,18 @@ last, because 1 and 8 turn many of them into one road.
 - Saved maps: a name edited on one half goes over to the joined road; edits of one half's lanes or line are listed, not applied.
 - **To do:** try the left places again after step 4, when roads have one width; what is still worse then goes to step 11.
 
-### Step 2. Remove perimeter roads
-- `tools/roads/measure/perimeter.py` becomes `tools/roads/perimeter.ts`. Removed roads are kept in `data/removed/<city>.json`, with an undo.
-- Look at 40 more places first (12 so far, 1 borderline). Loops with a street in them are not removed.
-- **Done when:** about 1,474 and 924 loops are gone (fewer if step 1 or the check rules some out), and every street and every
-  other lane can still be reached.
+### Step 2. Remove perimeter roads (done 26 Dec 2026)
+- `tools/roads/measure/perimeter.py` finds them, `tools/roads/perimeter.ts` (`npm run roads:perimeter`) takes them out. They are
+  kept as they were in `data/removed/<city>.json`; `--back x,z` puts a group back for good, `--back all` everything. A new bake
+  takes the same ones out again.
+- About 100 random places were looked at with satellite in three rounds. The first round showed what must stay, now in the rule: lane grids of
+  colonies and campuses (4 loops or more, 5 with a street for an edge), a lane that carries a street on, both sides of a divided
+  avenue, anything at a station or an airport. Of the last 20, 18 were right; the other two were put back.
+- The rule used to cut 202 lanes and a street off, where the way in was more than one piece long. The shortest way to each now stays.
+- **Result:** Pune 3,258 pieces, 271 km, 1,195 junctions; Mumbai 1,999 pieces, 157 km, 709 junctions (the plan had 357 and 214 km:
+  the rest is what stays by the rules above). No road is cut off by it. Fault score Pune 603,580 to 593,731, Mumbai 726,853 to
+  717,209. About 890 and 454 fewer buildings are shrunk than at the start.
+- Edits on a removed road in a saved map are listed to the person (now and then one goes to the next piece of the same road).
 
 ### Step 3. Buildings are cut, not shrunk or removed
 - `resolveConflicts` in `src/build/buildings.ts`: only the strip on the road comes off; courtyards are kept. A small road running

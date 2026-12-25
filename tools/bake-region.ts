@@ -784,6 +784,8 @@ step('widths', path.join('tools', 'roads', 'widths.ts'));
 step('underpass', path.join('tools', 'roads', 'underpass.ts'));
 // flyover ends brought down to the ground at a slope one can drive
 step('ramps', path.join('tools', 'roads', 'ramps.ts'));
+// lanes that only go round a building, out again (data/removed)
+step('perimeter', path.join('tools', 'roads', 'perimeter.ts'));
 // what was put right by hand goes back in, over everything a script made (tools/roads/fixes.ts)
 step('fixes', path.join('tools', 'roads', 'fixes-cli.ts'));
 log('done');
