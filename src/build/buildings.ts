@@ -4,43 +4,6 @@ import earcut from 'earcut';
 import type { Building } from '../data/tile';
 import type { Heightfield } from '../geo/heightfield';
 
-/** Anything that can say whether a point lies on a road/junction surface. */
-export interface SurfaceQuery { onRoad(x: number, z: number): boolean }
-
-/**
- * Resolve building ↔ road conflicts so nothing clips: shrink footprints that poke into a road,
- * drop ones that sit on it (OSM footprints and inferred road widths don't always agree).
- */
-export function resolveConflicts(buildings: Building[], surfaces: SurfaceQuery): { kept: Building[]; shrunk: number; dropped: number } {
-  const kept: Building[] = [];
-  let shrunk = 0, dropped = 0;
-  const onRoad = (x: number, z: number) => surfaces.onRoad(x, z);
-  for (const b of buildings) {
-    const n = b.outer.length / 2;
-    let cx = 0, cz = 0;
-    for (let i = 0; i < n; i++) { cx += b.outer[i * 2]; cz += b.outer[i * 2 + 1]; }
-    cx /= n; cz /= n;
-    if (onRoad(cx, cz)) { dropped++; continue; }
-    const hits = (ring: Float32Array) => {
-      for (let i = 0; i < ring.length / 2; i++) {
-        const j = (i + 1) % (ring.length / 2);
-        if (onRoad(ring[i * 2], ring[i * 2 + 1])) return true;
-        if (onRoad((ring[i * 2] + ring[j * 2]) / 2, (ring[i * 2 + 1] + ring[j * 2 + 1]) / 2)) return true;
-      }
-      return false;
-    };
-    if (!hits(b.outer)) { kept.push(b); continue; }
-    let ok = false, outer = b.outer;
-    for (let k = 1; k <= 8 && !ok; k++) {
-      const f = 1 - k * 0.06;
-      outer = b.outer.map((v, i) => (i % 2 ? cz + (v - cz) * f : cx + (v - cx) * f)) as Float32Array;
-      ok = !hits(outer);
-    }
-    if (ok) { kept.push({ ...b, outer, holes: [] }); shrunk++; } else dropped++;
-  }
-  return { kept, shrunk, dropped };
-}
-
 export const FACADE_STYLES = ['apartment', 'glass', 'house', 'industrial', 'civic'] as const;
 export type FacadeStyle = (typeof FACADE_STYLES)[number];
 export const BAY = 3.0;   // metres per window bay (texture repeats every 4 bays)
@@ -73,15 +36,14 @@ export function styleOf(b: Building): FacadeStyle {
 }
 
 export interface BuildingMeshes {
-  walls: Record<FacadeStyle, GeomBuilder>;
-  roofs: GeomBuilder;
+  /** walls and roofs together (one material) */
+  body: GeomBuilder;
   /** parapets, stair rooms and tanks: drawn close up only. `uv.x` is the height above the roof, so they can sink into it */
   detail: GeomBuilder;
 }
 
 export function buildBuildings(list: Building[], hf: Heightfield): BuildingMeshes {
-  const walls = Object.fromEntries(FACADE_STYLES.map((s) => [s, new GeomBuilder()])) as Record<FacadeStyle, GeomBuilder>;
-  const roofs = new GeomBuilder(), detail = new GeomBuilder();
+  const body = new GeomBuilder(), roofs = body, wb = body, detail = new GeomBuilder();
   for (const b of list) {
     const style = styleOf(b);
     const r = hash01(b.id * 7 + 3);
@@ -99,7 +61,6 @@ export function buildBuildings(list: Building[], hf: Heightfield): BuildingMeshe
     const yTop = gMax + b.h;
     const vBase = gMin; // floors counted from ground
 
-    const wb = walls[style];
     for (const [ri, ring] of [b.outer, ...b.holes].entries()) {
       const isHole = ri > 0;
       const cw = signedArea(ring) > 0; // clockwise in x/z (z south)
@@ -146,6 +107,8 @@ export function buildBuildings(list: Building[], hf: Heightfield): BuildingMeshe
       let cx = 0, cz = 0;
       for (let i = 0; i < b.outer.length; i += 2) { cx += b.outer[i]; cz += b.outer[i + 1]; }
       cx /= b.outer.length / 2; cz /= b.outer.length / 2;
+      // (the middle of an L or a U may be outside it: then the middle of its biggest triangle of roof)
+      if (!inFlat(b, cx, cz)) { let big = 0; for (let k = 0; k < tris.length; k += 3) { const [p, q, r] = [tris[k] * 2, tris[k + 1] * 2, tris[k + 2] * 2], A = Math.abs((flat[q] - flat[p]) * (flat[r + 1] - flat[p + 1]) - (flat[r] - flat[p]) * (flat[q + 1] - flat[p + 1])); if (A > big) { big = A; cx = (flat[p] + flat[q] + flat[r]) / 3; cz = (flat[p + 1] + flat[q + 1] + flat[r + 1]) / 3; } } }
       const yaw = Math.atan2(b.outer[3] - b.outer[1], b.outer[2] - b.outer[0]);
       const spread = Math.min(6, Math.sqrt(area) * 0.3);
       if (b.h > 12 && area > 150) detail.box(cx, cz, yTop, yTop + 3, 4, 3.6, yaw, wallCol); // stair / lift room
@@ -157,7 +120,13 @@ export function buildBuildings(list: Building[], hf: Heightfield): BuildingMeshe
       for (let i = from; i < detail.vertexCount; i++) { detail.uv[i * 2] = detail.pos[i * 3 + 1] - yTop; detail.uv[i * 2 + 1] = 0; }
     }
   }
-  return { walls, roofs, detail };
+  return { body, detail };
+}
+
+/** On the roof: inside the outline, not in a courtyard. */
+function inFlat(b: Building, x: number, z: number): boolean {
+  const on = (r: Float32Array) => { let c = false; for (let i = 0, n = r.length / 2, j = n - 1; i < n; j = i++) { const az = r[i * 2 + 1], bz = r[j * 2 + 1]; if (az > z !== bz > z && x < ((r[j * 2] - r[i * 2]) * (z - az)) / (bz - az) + r[i * 2]) c = !c; } return c; };
+  return on(b.outer) && !b.holes.some(on);
 }
 
 /** Parapet round the roof edge: the outer wall carried up, a flat top `t` wide and an inner face. */

@@ -1,10 +1,11 @@
 // The rendered city, driven by the City Document. Roads update the moment they're edited; the things that react to
-// roads (terrain carving, buildings shrunk away from roads, trees, rail snapping) refresh lazily per region —
+// roads (terrain carving, buildings cut back from roads, trees, rail snapping) refresh lazily per region —
 // on idle or when the 3D view is opened.
 import * as THREE from 'three/webgpu';
 import { mix, texture, vertexColor } from 'three/tsl';
-import { GeomBuilder, appendInto, rgbHex, signedArea } from '../build/geom';
-import { buildBuildings, resolveConflicts } from '../build/buildings';
+import { GeomBuilder, rgbHex, signedArea } from '../build/geom';
+import { buildBuildings } from '../build/buildings';
+import { clearOfRoads, RoadIndex, shapesOf } from '../build/roadcut';
 import { buildRail } from '../build/rail';
 import { autoRail, railStamps } from '../build/railauto';
 import { lowBridges, raised } from '../build/railunder';
@@ -274,6 +275,9 @@ export class World {
     const M = 48, r: Region = [rect[0] - M, rect[1] - M, rect[2] + M, rect[3] + M];
     this.raster.clear(r);
     this.C.mesher.stampRaster(this.raster, r);
+    // (the roads round it: a building chunk reaches past the piece)
+    const R = 600;
+    this.roadIx = new RoadIndex(shapesOf(this.C, this.doc, [rect[0] - R, rect[1] - R, rect[2] + R, rect[3] + R]));
     this.ensureTerrain(rect, false);
     this.syncTerrain(r);
     this.plantTrees(rect);
@@ -281,6 +285,7 @@ export class World {
     for (const [id, it] of this.bItems) if (it.x1 >= rect[0] && it.x0 <= rect[2] && it.z1 >= rect[1] && it.z0 <= rect[3]) ids.push(id);
     this.buildings.touch(ids);
     this.buildings.flush();
+    this.roadIx = null;
     this.needsRender = true;
   }
 
@@ -314,7 +319,11 @@ export class World {
     this.bItems.set(key, { get layers() { return self.buildingMesh(key) ?? {}; }, x0, z0, x1, z1, reach: buildingReach(Math.abs(signedArea(b.outer)), b.h) });
   }
 
-  /** A building's mesh (shrunk away from roads, or dropped when a road runs through it). */
+  /** the outlines of the roads as they are now, for buildings to keep clear of (null: to be gathered again) */
+  private roadIx: RoadIndex | null = null;
+  private roadShapes(): RoadIndex { return (this.roadIx ??= new RoadIndex(shapesOf(this.C, this.doc))); }
+
+  /** A building's mesh (without the strip a road takes, or nothing when a main road runs over it). */
   private buildingMesh(id: Id): { roofs?: Packed; detail?: Packed } | undefined {
     const b = this.doc.get<'building'>(id);
     if (!b) return undefined;
@@ -324,14 +333,11 @@ export class World {
       for (let i = 0; i < b.outer.length; i += 2) { cx += b.outer[i]; cz += b.outer[i + 1]; }
       if (inRing(cx / (b.outer.length / 2), cz / (b.outer.length / 2), this.cleared)) return undefined;
     }
-    const res = resolveConflicts([this.asBuilding(b)], this.raster);
-    if (!res.kept.length) { this.bDropped.add(id); return undefined; }
+    const kept = clearOfRoads(this.asBuilding(b), this.roadShapes());
+    if (!kept.length) { this.bDropped.add(id); return undefined; }
     this.bDropped.delete(id);
-    const m = buildBuildings(res.kept, this.hf);
-    const gb = new GeomBuilder();
-    appendInto(gb, m.roofs);
-    for (const w of Object.values(m.walls)) appendInto(gb, w);
-    const all = pack(gb), reach = this.bItems.get(id)?.reach ?? REACH_MAX;
+    const m = buildBuildings(kept, this.hf);
+    const all = pack(m.body), reach = this.bItems.get(id)?.reach ?? REACH_MAX;
     let foot = Infinity;
     if (all) for (let i = 1; i < all.pos.length; i += 3) foot = Math.min(foot, all.pos[i]);
     if (all) for (let i = 0; i < all.uv.length / 2; i++) all.uv[i * 2] = packReach(reach, all.pos[i * 3 + 1] - foot);
@@ -930,6 +936,7 @@ export class World {
     const regions = mergeRegions(this.dirty);
     this.dirty = [];
     const { hf, C } = this;
+    this.roadIx = null;
     for (const r of regions) {
       this.syncTerrain(r);
       // road footprint

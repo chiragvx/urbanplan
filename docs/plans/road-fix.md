@@ -76,11 +76,19 @@ last, because 1 and 8 turn many of them into one road.
   717,209. About 890 and 454 fewer buildings are shrunk than at the start.
 - Edits on a removed road in a saved map are listed to the person (now and then one goes to the next piece of the same road).
 
-### Step 3. Buildings are cut, not shrunk or removed
-- `resolveConflicts` in `src/build/buildings.ts`: only the strip on the road comes off; courtyards are kept. A small road running
-  through a building passes under it and the building stays whole. A named building is never removed.
-- Runs while the map loads, on up to 87,000 buildings in Pune: loading may not get more than 5 % slower.
-- **Done when:** no building is shrunk as a whole, the 131 and 317 named ones are back, and CSMT's main building stands in 3D.
+### Step 3. Buildings are cut, not shrunk or removed (done 26 Dec 2026)
+- `src/build/roadcut.ts` takes the place of `resolveConflicts`: the strip on the road comes off along the road's real edge
+  (not the 2 m raster), courtyards stay, what is left keeps its size. No building is shrunk as a whole any more.
+- A small road (service, residential, unclassified, living street, track, paths) whose middle gets over 2 m into a building, or
+  that would split it or take over 30 %, goes under it: the building stays whole and the lane shows on both sides.
+- A main road takes its strip; a building goes only when under 15 % or 10 m2 is left. One with a name never goes: if a main road
+  would take over half of it, it stays whole over the road (looked at again in steps 4 and 5).
+- **Result** (`npm run roads:buildings`, every building of both cities): removed Pune 8,085 to 82, Mumbai 2,524 to 24, named ones
+  126 and 315 to none. A strip comes off 88,107 and 26,260; 1.5 % and 1.2 % of all built ground. 4,738 and 1,286 lose a quarter
+  or more: mostly small houses on lanes drawn too wide, which step 5 narrows. CSMT's main building stands.
+- **Loading:** the building step takes 0.1 to 0.2 s longer for a map area, about 3 to 4 % of a load (timed headless; page loads
+  vary by 15 % from one to the next, too much to show it). Building meshes are now made in one go, which paid for part of it.
+- `tools/dev/test-roadcut.ts` is in `npm test`.
 
 ### Step 4. One width and lane count per road
 - New `tools/roads/uniform.ts`. A road = pieces of one name and class that follow on. Width: set by hand, else its usual DP width

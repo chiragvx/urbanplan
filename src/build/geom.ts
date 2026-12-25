@@ -144,9 +144,12 @@ export function drapePolygon(
   return ys;
 }
 
+const RGB = new Map<number, [number, number, number]>();
+/** a hex colour as linear r, g, b (kept: asked for several times a building; not to be written to) */
 export const rgbHex = (h: number): [number, number, number] => {
-  const c = new THREE.Color(h);
-  return [c.r, c.g, c.b];
+  let v = RGB.get(h);
+  if (!v) { const c = new THREE.Color(h); RGB.set(h, v = [c.r, c.g, c.b]); }
+  return v;
 };
 
 /**
