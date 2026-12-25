@@ -1,0 +1,26 @@
+{
+ "pune": [
+  { "name": "Senapati Bapat Marg", "x": -3169, "z": -1153, "why": "steps 4, 5: one width" },
+  { "name": "Airport New Road / Nagar Road / East Avenue", "x": 4890, "z": -3920, "why": "steps 1, 9, 11: divided roads meet" },
+  { "name": "Katraj - Dehu Road Bypass", "x": -7608, "z": 2647, "why": "step 6: 6 lanes become 4 + 1" },
+  { "name": "Spine Road", "x": -4273, "z": -15719, "why": "steps 2, 11: loops with a street in them" },
+  { "name": "Perimeter loop", "x": -7884, "z": -16373, "why": "step 2: goes" },
+  { "name": "Perimeter loop that was missed", "x": 3698, "z": -2217, "why": "step 2: found or left for step 11" },
+  { "name": "Through road beside loops", "x": 9922, "z": 4300, "why": "step 2: must stay" },
+  { "name": "EON Free Zone", "x": 9620, "z": -3470, "r": 200, "why": "step 3: buildings come back" },
+  { "name": "Kushabhau Jejurikar Road", "x": -1011, "z": -874, "why": "step 9: slip lane" },
+  { "name": "Two roads side by side", "x": -2843, "z": 3399, "r": 200, "why": "step 10: they sway" }
+ ],
+ "mumbai": [
+  { "name": "Senapati Bapat Marg", "x": -4595, "z": 7484, "why": "steps 4, 5: one width" },
+  { "name": "Western Express Highway", "x": -955, "z": -19515, "why": "step 6: 10 lanes become 4 + 3" },
+  { "name": "Eastern Express Highway", "x": 6496, "z": -5549, "why": "step 8: three strips" },
+  { "name": "Bamandaypada Road / Military Road", "x": 707, "z": -4717, "why": "step 1: one road or two?" },
+  { "name": "CSMT", "x": -4576, "z": 15478, "r": 200, "why": "steps 2, 3: main building comes back" },
+  { "name": "Lanes in a block", "x": -5555, "z": 15389, "why": "step 2: borderline" },
+  { "name": "Lodha World Towers", "x": -5594, "z": 8558, "r": 200, "why": "step 3: building comes back" },
+  { "name": "Terminal 2 approach", "x": -1786, "z": -2498, "r": 200, "why": "every step: must not change" },
+  { "name": "Lanes near the airport", "x": -1291, "z": -212, "why": "step 9: slip lane" },
+  { "name": "Thane Ghodbunder Road and its service road", "x": 8594, "z": -21372, "r": 200, "why": "steps 8, 10: they sway" }
+ ]
+}

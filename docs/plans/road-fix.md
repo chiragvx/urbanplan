@@ -1,7 +1,7 @@
 # Road fix plan
 
-Final plan, 25 Dec 2026. The list of issues is closed; no step has been started. The steps come first, then the ten issues
-with their measurements. Counts are from the local roads, which include the divided-road fix (finished, not live yet).
+Final plan, 25 Dec 2026. The list of issues is closed. **Done: step 0. Next: step 1.** The steps come first, then the ten
+issues with their measurements. Counts are from the live roads after the divided-road fix (commit 5a531cb).
 
 ## The steps
 
@@ -44,13 +44,12 @@ last, because 1 and 8 turn many of them into one road.
 8. Saved maps: road ids change in 1, 2, 8 and 9. Edits are matched by place where possible; the rest are listed to the person
    by the panel that exists for it. Test with a saved map that has edits on a joined, a removed and an untouched road.
 
-### Step 0. Safe start
-- Commit and push the divided-road fix; confirm the site is up.
-- Back up both cities' roads to `data/raw/backup`. The C: drive has about 9 GB free: delete the old trial folders first.
-- Move the measuring scripts from `data/raw/roads/measure` into `tools/roads/measure` (in git), behind one command that prints
-  every number in this plan for a city. Save its first output as the starting line.
-- Pick the fixed places: about 10 a city, with every example named below.
-- **Done when:** the command gives the counts in this file again.
+### Step 0. Safe start (done 25 Dec 2026)
+- The divided-road fix is live (5a531cb). Backup: `data/raw/backup/2026-12-25-before-road-plan` (not in git).
+- `npm run roads:measure` prints every number of this plan beside the starting line (`tools/roads/measure/start.json`); all
+  came out as written here. About 2 minutes for both cities. `REGIONS=<folder>` measures a trial bake. The fault count comes
+  from the last `npm run roads:faults` (about 8 minutes a city), so run that first.
+- `python tools/roads/measure/draw.py` draws the fixed places (`places.json`, 10 a city) from above, backup beside now.
 
 ### Step 1. Join roads still drawn as two directions
 - `matchOf` in `src/net/importer.ts`: under 8 m apart, join whatever the names; 8-25 m, only nearly the same names. Both names
@@ -59,7 +58,7 @@ last, because 1 and 8 turn many of them into one road.
 - **Done when:** the split length is down by 80 % or more, and no two different streets were joined among 20 looked at.
 
 ### Step 2. Remove perimeter roads
-- `perimeter.py` becomes `tools/roads/perimeter.ts`. Removed roads are kept in `data/removed/<city>.json`, with an undo.
+- `tools/roads/measure/perimeter.py` becomes `tools/roads/perimeter.ts`. Removed roads are kept in `data/removed/<city>.json`, with an undo.
 - Look at 40 more places first (12 so far, 1 borderline). Loops with a street in them are not removed.
 - **Done when:** about 1,474 and 924 loops are gone (fewer if step 1 or the check rules some out), and every street and every
   other lane can still be reached.
