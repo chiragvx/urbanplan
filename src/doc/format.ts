@@ -59,7 +59,7 @@ export function rebase(doc: CityDoc, f: MapFile): Rebased {
   for (const [id, entry] of Object.entries(f.objects)) {
     if (entry.add) { patch.set(id, entry); kept++; continue; }
     if (doc.base.has(id)) { patch.set(id, entry); claimed.add(id); kept++; continue; }
-    const to = entry.loc ? match(doc, entry.loc, claimed) : undefined;
+    const to = entry.loc ? match(doc, entry.loc, claimed, entry) : undefined;
     if (to) { claimed.add(to); patch.set(to, { ...entry, loc: doc.locate(to) }); remapped.push([id, to]); }
     else { unresolved.push({ id, entry }); patch.set(id, entry); } // kept (never silently dropped); listed for review
   }
@@ -75,7 +75,16 @@ export function rebase(doc: CityDoc, f: MapFile): Rebased {
   return { patch, kept, remapped, unresolved };
 }
 
-function match(doc: CityDoc, loc: Locator, claimed: Set<Id>): Id | undefined {
+const twoWay = (parts: unknown) => new Set((parts as { kind: string; dir?: number }[]).filter((p) => p.kind === 'lane').map((p) => p.dir)).size > 1;
+/** An edit of a road's lanes or line only fits the road it was made on: one half of a divided road may be joined to the
+ *  other half now, and its lanes would make the whole road one-way, its line pull it to one side. */
+function fits(set: Record<string, unknown> | undefined, o: Obj, loc: Locator, l: Locator, d: number): boolean {
+  if (!set || o.kind !== 'section') return true;
+  if (set.path && (d > 3 || Math.abs((l.len ?? 0) - (loc.len ?? 0)) > 0.15 * (loc.len ?? 0) + 2)) return false;
+  return !(set.parts && !twoWay(set.parts) && twoWay(o.parts) && l.wayIds?.some((w) => !loc.wayIds?.includes(w)));
+}
+
+function match(doc: CityDoc, loc: Locator, claimed: Set<Id>, entry: PatchEntry): Id | undefined {
   let best: Id | undefined, bestScore = Infinity;
   for (const [id, o] of doc.base) {
     if (o.kind !== loc.kind || claimed.has(id)) continue;
@@ -90,7 +99,7 @@ function match(doc: CityDoc, loc: Locator, claimed: Set<Id>): Id | undefined {
     } else if (loc.kind === 'road') {
       if (loc.name && l.name === loc.name) score = 0;
     } else if (d < (loc.kind === 'junction' ? 15 : 8)) score = d;
-    if (score < bestScore) { bestScore = score; best = id; }
+    if (score < bestScore && fits(entry.set, o, loc, l, d)) { bestScore = score; best = id; }
   }
   return best;
 }

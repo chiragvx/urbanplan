@@ -67,7 +67,7 @@ for (const { id } of JSON.parse(fs.readFileSync('public/regions/index.json', 'ut
 
   const roadName = new Map<string, string>();
   for (const o of gz(dir + 'global.json.gz').roads) if (o.name) roadName.set(o.id, o.name);
-  const parts = new Map<string, { x: number; z: number; road: string; len: number }[]>();
+  const parts = new Map<string, { x: number; z: number; road: string; len: number; aka?: string }[]>();
   const blds: { id: number; name: string; x: number; z: number; size: number }[] = [], stops: Row[] = stations.map((s) => [3, s[1], s[2], s[3], s[4], s[5], s[6], near(s[4], s[5])]);
   const seen = new Set<string>();
   for (const f of fs.readdirSync(dir + 'p').filter((n) => n.endsWith('.json.gz'))) {
@@ -83,7 +83,7 @@ for (const { id } of JSON.parse(fs.readFileSync('public/regions/index.json', 'ut
       if (!name) continue;
       const p = o.path[Math.floor(o.path.length / 2)], q = o.path[0], e = o.path[o.path.length - 1];
       const l = parts.get(name) ?? [];
-      l.push({ x: o.path.length > 2 ? p.x : (q.x + e.x) / 2, z: o.path.length > 2 ? p.z : (q.z + e.z) / 2, road: o.road, len: Math.hypot(e.x - q.x, e.z - q.z) });
+      l.push({ x: o.path.length > 2 ? p.x : (q.x + e.x) / 2, z: o.path.length > 2 ? p.z : (q.z + e.z) / 2, road: o.road, len: Math.hypot(e.x - q.x, e.z - q.z), ...(o.aka ? { aka: o.aka } : {}) });
       parts.set(name, l);
     }
     const P = S('bldPts', Float32Array), poly = S('bldPoly', Uint32Array), rs = S('bldRingStart', Uint32Array), rc = S('bldRingCount', Uint32Array);
@@ -117,7 +117,8 @@ for (const { id } of JSON.parse(fs.readFileSync('public/regions/index.json', 'ut
       const at = group.reduce((a, o) => (Math.hypot(o.x - cx, o.z - cz) < Math.hypot(a.x - cx, a.z - cz) ? o : a));
       const reach = Math.max(...group.map((o) => Math.hypot(o.x - at.x, o.z - at.z) + o.len / 2)) * 2;
       const ids = [...new Set(group.map((o) => o.road).filter(Boolean))], label = LABEL.get(name);
-      roads.push([1, ids[0] ?? `r:${plain(name)}`, name, label ? [label] : [], r0(at.x), r0(at.z), r0(reach), near(at.x, at.z), ids]);
+      const alt = [...new Set([...(label ? [label] : []), ...group.flatMap((o) => (o.aka && plain(o.aka) !== plain(name) ? [o.aka] : []))])];
+      roads.push([1, ids[0] ?? `r:${plain(name)}`, name, alt, r0(at.x), r0(at.z), r0(reach), near(at.x, at.z), ids]);
     }
   }
   // one entry for a name on several blocks standing together (the largest)

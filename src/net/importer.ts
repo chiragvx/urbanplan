@@ -259,6 +259,21 @@ function parallelCover(pts: V2[], lines: V2[][], grid: SegGrid | null, maxD = 14
   return n ? hit / n : 0;
 }
 
+/** The same street, spelled or written another way: "Sant Dyaneshwar Marg" and "Sant Jnaneshwar Marg", "Road No 7" and
+ *  "7th Road", "Solapur Road" and "Pune-Solapur Road". Numbers must agree. */
+function alike(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const bare = (s: string) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/(\d+)(st|nd|rd|th)\b/g, '$1').replace(/\([^)]*\)/g, ' ').replace(/['’`.]/g, '')
+    .split(/[^\p{L}\p{M}\p{N}]+/u).filter((w) => w && !/^(road|rd|marg|street|path|lane|no|number|highway|the)$/.test(w)).join('');
+  const p = bare(a), q = bare(b), num = (s: string) => (s.match(/\d+/g) ?? []).join(',');
+  if (!p || !q || num(p) !== num(q)) return false;
+  if (p === q || (Math.min(p.length, q.length) >= 5 && (p.includes(q) || q.includes(p)))) return true;
+  let row = Array.from({ length: q.length + 1 }, (_, i) => i); // letters to change
+  for (let i = 1; i <= p.length; i++) { const next = [i]; for (let j = 1; j <= q.length; j++) next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (p[i - 1] === q[j - 1] ? 0 : 1))); row = next; }
+  return row[q.length] <= Math.max(p.length, q.length) * 0.25;
+}
+
 // ---------------- graph ----------------
 interface E {
   id: number; a: number; b: number; pts: V2[];
@@ -267,6 +282,8 @@ interface E {
   sidewalkL: boolean; sidewalkR: boolean;
   layer: number; bridge: boolean; tunnel: boolean; roundabout: boolean;
   wayIds: number[];
+  /** what its other half was called, where the two sides of one road have different names */
+  aka?: string;
   dualGap: number; // centre-to-centre distance of merged carriageways (0 = not merged)
 }
 interface N { id: number; x: number; z: number; signals: boolean; R?: number; ringLanes?: number; /** where it was before `centreRoads` moved it (its id is made from this) */ was?: V2 }
@@ -617,8 +634,25 @@ export function importNetwork(inp: ImportInput): Network {
     let cand: E[] = [], grid = new SegGrid(30), candSet = new Set<number>();
     const samples = new Map<number, S[]>(), matches = new Map<number, (M | null)[]>();
     const index = () => { cand = [...G.edges.values()].filter(isCand); grid = new SegGrid(30); for (const e of cand) grid.add(e.id, e.pts); candSet = new Set(cand.map((e) => e.id)); };
+    const sunk = (n: string) => /underpass|subway/i.test(n);
+    const CLOSE = 12; // metres between the edges of their lanes (at 8, a gap that hovers there joins and parts along the road)
     /** "X Underpass" or "X Flyover" goes on as X: whether they're on one level is looked at by itself. */
     const plain = (n: string) => n.replace(/\s+(underpass|subway|flyover|over ?bridge|bridge)$/i, '');
+    /** Another one-way road runs between the two: the outer road beside an underpass and the underpass's far half aren't a pair. */
+    const between = (e: number, f: number, p: V2, q: V2) => {
+      const L = Math.hypot(q[0] - p[0], q[1] - p[1]), u = norm(sub(q, p));
+      for (const id of grid.query([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], L / 2 + 2)) {
+        if (id === e || id === f || !candSet.has(id)) continue;
+        const pts = G.edges.get(id)!.pts;
+        for (let i = 1; i < pts.length; i++) { // where it crosses the line from one to the other
+          const a = sub(pts[i - 1], p), b = sub(pts[i], p), ca = a[0] * u[1] - a[1] * u[0], cb = b[0] * u[1] - b[1] * u[0];
+          if (ca > 0 === cb > 0) continue;
+          const t = ca / (ca - cb), at = (a[0] + (b[0] - a[0]) * t) * u[0] + (a[1] + (b[1] - a[1]) * t) * u[1];
+          if (at > 1 && at < L - 1) return true;
+        }
+      }
+      return false;
+    };
     /** The other carriageway beside each point of `e`. `loose`: for the short pieces at a crossing or where the two halves
      *  come together, which stand at an angle, or end a little before or after each other. */
     const matchOf = (e: E, loose?: Set<number>): (M | null)[] => samples.get(e.id)!.map((s) => {
@@ -627,16 +661,19 @@ export function importNetwork(inp: ImportInput): Network {
         if (fid === e.id || !candSet.has(fid) || (loose && !loose.has(fid))) continue;
         const f = G.edges.get(fid)!;
         if (f.cls !== e.cls && Math.abs(RANK[f.cls] - RANK[e.cls]) > 1) continue;
-        const same = plain(e.name) === plain(f.name);
-        if (!same && (loose || (e.name && f.name))) continue;
-        if (f.bridge !== e.bridge || f.layer !== e.layer || f.tunnel !== e.tunnel) continue; // a deck and the road below aren't two halves of one road
+        const same = plain(e.name) === plain(f.name) || alike(plain(e.name), plain(f.name));
+        if (f.bridge !== e.bridge || f.tunnel !== e.tunnel || (f.layer !== e.layer && !(same && e.name && !e.tunnel))) continue; // a deck and the road below aren't two halves of one road (but two decks of one road may be mapped on different layers)
         const nr = nearestOnPoly(f.pts, s.p);
+        // two one-way roads this close are the two sides of one road, whatever each is called; further apart the names must agree
+        if (!same && e.name && f.name && sunk(e.name) !== sunk(f.name)) continue; // nor are an underpass and the road beside it
+        if (!same && (loose || (e.name && f.name)) && nr.d - ((e.lanesF + f.lanesF) / 2) * 3.5 > CLOSE) continue;
         if (nr.d > (loose ? 36 : 32) || (nr.d < 3 && !(same && e.name) && !(loose && [f.a, f.b].some((n) => n === e.a || n === e.b)))) continue;
         if (dot(s.dir, nr.dir) > (loose ? -0.35 : -0.8)) continue;
         const right: V2 = [-s.dir[1], s.dir[0]]; // opposite carriageway is on the right (left-hand traffic)
         const v = norm(sub(nr.p, s.p));
         if (!loose && nr.d >= 3 && Math.abs(dot(v, s.dir)) > 0.45) continue;
         if (dot(v, right) <= 0 && nr.d >= 3) continue;
+        if (!same && e.name && f.name && between(e.id, fid, s.p, nr.p)) continue;
         const side = Math.max(0, dot(sub(nr.p, s.p), right)); // (across the road only: the other half may end further on)
         if (!best || nr.d < best.d) best = { p: s.p, q: loose ? [s.p[0] + right[0] * side, s.p[1] + right[1] * side] : nr.p, d: nr.d, f: fid };
       }
@@ -682,7 +719,7 @@ export function importNetwork(inp: ImportInput): Network {
     const onward = (e: E, n: number) => {
       const de = n === e.b ? norm(sub(e.pts[e.pts.length - 1], e.pts[e.pts.length - 2])) : norm(sub(e.pts[1], e.pts[0]));
       return G.incident(n).filter((g) => {
-        if (g.id === e.id || !candSet.has(g.id) || !((n === e.b && n === g.a) || (n === e.a && n === g.b)) || (e.name && g.name && plain(e.name) !== plain(g.name))) return false;
+        if (g.id === e.id || !candSet.has(g.id) || !((n === e.b && n === g.a) || (n === e.a && n === g.b)) || (e.name && g.name && plain(e.name) !== plain(g.name) && !alike(plain(e.name), plain(g.name)))) return false;
         return dot(de, n === g.a ? norm(sub(g.pts[1], g.pts[0])) : norm(sub(g.pts[g.pts.length - 1], g.pts[g.pts.length - 2]))) > 0.6;
       });
     };
@@ -747,6 +784,10 @@ export function importNetwork(inp: ImportInput): Network {
     }
     const kept = halves.filter((e) => color.get(e.id) === 0);
     const dropped = halves.filter((e) => color.get(e.id) === 1);
+    // the name of a road whose sides have two: the one with more road to it in the city
+    const known = new Map<string, number>();
+    for (const e of G.edges.values()) if (e.name) known.set(e.name, (known.get(e.name) ?? 0) + polyLen(e.pts));
+    let named = 0;
     // medial geometry for kept halves
     const proposals = new Map<number, V2[]>();
     for (const e of kept) {
@@ -763,6 +804,12 @@ export function importNetwork(inp: ImportInput): Network {
       e.pts = newPts;
       e.oneway = false;
       const pl = [...partners.get(e.id)!.keys()].map((f) => G.edges.get(f)!.lanesF);
+      const most = [...partners.get(e.id)!].sort((a, b) => b[1] - a[1])[0], far = most && most[1] * 2 >= ds.length ? G.edges.get(most[0])!.name : '', other = far && plain(far) !== plain(e.name) ? far : '';
+      if (other) {
+        const mine = e.name;
+        if (!mine || known.get(other)! > known.get(mine)! || (known.get(other) === known.get(mine) && other < mine)) e.name = other;
+        if (mine) { e.aka = e.name === mine ? other : mine; named++; }
+      }
       e.lanesB = pl.length ? Math.round(pl.reduce((a, b) => a + b, 0) / pl.length) : e.lanesF;
       e.dualGap = ds.reduce((a, b) => a + b, 0) / ds.length;
       e.wayIds = [...e.wayIds, ...[...partners.get(e.id)!.keys()].flatMap((f) => G.edges.get(f)!.wayIds)];
@@ -790,7 +837,7 @@ export function importNetwork(inp: ImportInput): Network {
         const nr = nearestOnPoly(e.pts, [node.x, node.z]);
         if (nr.d >= (e.wayIds.some((w) => f.wayIds.includes(w)) && own.size ? 40 : 30)) continue;
         // the same road at the same level first — not a flyover running down the merged centre line above it
-        const score = nr.d + (e.bridge !== f.bridge || e.layer !== f.layer || e.tunnel !== f.tunnel ? 60 : 0) + (e.name && f.name && plain(e.name) !== plain(f.name) ? 30 : 0);
+        const score = nr.d + (e.bridge !== f.bridge || e.layer !== f.layer || e.tunnel !== f.tunnel ? 60 : 0) + (e.name && f.name && plain(e.name) !== plain(f.name) && !own.has(e.id) && e.aka !== f.name ? 30 : 0);
         if (!best || score < best.score) best = { e, nr, score };
       }
       if (!best) continue;
@@ -813,7 +860,7 @@ export function importNetwork(inp: ImportInput): Network {
       if (G.degree(n) === 0) G.nodes.delete(n);
     }
     for (const e of [...G.edges.values()]) if (e.a === e.b && polyLen(e.pts) < 40) G.removeEdge(e.id);
-    log(`dual carriageways: ${kept.length} halves kept as divided roads, ${dropped.length} partner halves merged, ${map.size} junctions re-attached`);
+    log(`dual carriageways: ${kept.length} halves kept as divided roads, ${dropped.length} partner halves merged, ${map.size} junctions re-attached, ${named} had two names`);
   }
 
   // ===== C. roundabouts =====
@@ -1102,7 +1149,7 @@ export function importNetwork(inp: ImportInput): Network {
       const base = { ...e1 } as Partial<E>;
       delete base.id;
       G.removeEdge(e1.id); G.removeEdge(e2.id);
-      const ne = G.addEdge({ ...(base as Omit<E, 'id'>), b: e2.b, pts: [...e1.pts, ...e2.pts.slice(1)], wayIds: [...new Set([...e1.wayIds, ...e2.wayIds])] });
+      const ne = G.addEdge({ ...(base as Omit<E, 'id'>), b: e2.b, pts: [...e1.pts, ...e2.pts.slice(1)], wayIds: [...new Set([...e1.wayIds, ...e2.wayIds])], ...(e1.aka || e2.aka ? { aka: e1.aka ?? e2.aka } : {}) });
       typeOf.set(ne.id, typeOf.get(e1.id)!);
       G.nodes.delete(n);
       G.adj.delete(n);
@@ -1437,6 +1484,7 @@ export function importNetwork(inp: ImportInput): Network {
       segments.push({
         id: segments.length, a: prevNode, b: to, p: [c[0][0], c[0][1], c[1][0], c[1][1], c[2][0], c[2][1], c[3][0], c[3][1]],
         type: t.id, name: e.name, cls: e.cls, bridge: k, deck: deck.get(e.id) ?? 0, wayIds: e.wayIds,
+        ...(e.aka ? { aka: e.aka } : {}),
         ...(reserveOf.has(e.id) ? { reserve: reserveOf.get(e.id) } : {}),
         ...(underViaduct.has(e.id) ? { viaduct: true } : {}),
         ...(elevated ? { elevated: true } : {}),

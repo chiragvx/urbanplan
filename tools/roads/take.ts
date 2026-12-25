@@ -39,7 +39,10 @@ for (const P of places) {
     if (road && !mine.has(road)) next[road] = names.get(road);
   }
 }
-const near = nearOf(C, before, next), bad = wrong(C, next, near);
+const near = nearOf(C, before, next);
+// (a copy of a junction may be left in a piece none of its roads reach: that one has to follow too)
+for (const k of C.keys) if (!near.has(k) && C.piece(k).objs.some((o: any) => o.kind === 'junction' && o.id in next)) near.add(k);
+const bad = wrong(C, next, near);
 if (bad) throw new Error(bad);
 C.change(next, near); C.write();
 const all = read(C.dir), rf = path.join(C.dir, 'region.json'), M = JSON.parse(fs.readFileSync(rf, 'utf8'));

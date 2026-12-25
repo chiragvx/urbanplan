@@ -188,6 +188,7 @@ export function networkObjects(net: Network): Obj[] {
       widthSrc: f.reserve ? 'dp' : 'osm',
     };
     if (f.reserve) sec.reserve = f.reserve;
+    const aka = chain.find((s) => s.aka)?.aka; if (aka) sec.aka = aka;
     sections.push(sec);
   }
 

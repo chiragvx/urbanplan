@@ -38,7 +38,7 @@ def work(city):
             if o<=0.5: continue
             if b is None or o<b[0]: b=(float(o),K[j])
         if b: hit[k].append((*b,i))
-    tot=collections.Counter();ex=collections.defaultdict(collections.Counter);at={};pr=collections.defaultdict(list);used=0;allone=0;seen=0
+    SPOTS=[];tot=collections.Counter();ex=collections.defaultdict(collections.Counter);at={};pr=collections.defaultdict(list);used=0;allone=0;seen=0
     for k,H in hit.items():
         s=S[k];pt=STEP
         for o,q,i in H:
@@ -56,12 +56,14 @@ def work(city):
             else: why='a2 same name, 8-25 m apart'
             m='main' if s['cls'].replace('_link','') in MAJ else 'small'
             tot[(why,m)]+=pt/2/1000
+            if why[0] in 'abc': SPOTS.append((why,m,k,q,round(g,1),float(X[i][0]),float(X[i][1])))
             if m=='main' and why[0]=='c': pr[tuple(sorted((s['name'],r['name'])))].append((g,tuple(int(v) for v in X[i])))
             if m=='main': ex[why][s.get('name') or s['cls']]+=pt/2;at.setdefault((why,s.get('name') or s['cls']),tuple(int(v) for v in X[i]))
     print(city,'main roads already one divided road: %.0f km'%(two/1000))
     for w in sorted({a for a,_ in tot}): print('   %-42s main %5.1f km, small %5.1f km'%(w,tot[(w,'main')],tot[(w,'small')]), [(n,round(v),at[(w,n)]) for n,v in ex[w].most_common(4)] if w[0] in 'abc' else '')
     for w in sorted({a for a,_ in tot}):
         if w[0] in 'abc': number(city,'1 split by direction, km: '+w.split(' ',1)[1],tot[(w,'main')]+tot[(w,'small')])
+    import pickle;pickle.dump(SPOTS,open(WORK+f'/dual-{city}.pkl','wb'))
     tot2=sum(len(v) for v in pr.values());print('   name pairs:',len(pr))
     for n,v in sorted(pr.items(),key=lambda q:-len(q[1]))[:22]: print('     %5.0f m  gap %4.1f  %s  |  %s  %s'%(len(v)*STEP/2,np.median([g for g,_ in v]),*n,v[len(v)//2][1]))
 for c in CITIES: work(c)

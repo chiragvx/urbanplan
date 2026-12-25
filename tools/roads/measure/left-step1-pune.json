@@ -1,0 +1,1267 @@
+[
+{
+"x": -3819,
+"z": -8959,
+"worse": 6644,
+"was": 47933,
+"pieces": 913,
+"names": [
+"Bharatratna J.R.D Tata Flyover",
+"Bharatratna J.R.D Tata Flyover Ramp",
+"Chinchwad Chowk Underpass",
+"Dapodi Flyover"
+]
+},
+{
+"x": -8241,
+"z": -14797,
+"worse": 4555,
+"was": 17158,
+"pieces": 520,
+"names": [
+"Baburao Dagdu Kalbhor Path",
+"Bhakti Shakti Chauk",
+"Bhakti Shakti Circle Eleveted Road",
+"Bhakti Shakti Pmpml Terminal Road"
+]
+},
+{
+"x": -8540,
+"z": -7773,
+"worse": 2261,
+"was": 2582,
+"pieces": 70,
+"names": [
+"Jagtap Dairy-Wakad Bypass Road",
+"Jagtap Dairy-Wakad Road",
+"Nashik Phata - Wakad BRTS",
+"Wakad Road"
+]
+},
+{
+"x": 7873,
+"z": 2073,
+"worse": 1962,
+"was": 5840,
+"pieces": 391,
+"names": [
+"Baburao Shankarrao Tupe Road | DP Road",
+"Hadapsar Gadital PMPML Bus Stand Road",
+"Kharadi Bypass",
+"Magarpatta Road Flyover"
+]
+},
+{
+"x": -5581,
+"z": -5922,
+"worse": 1367,
+"was": 4791,
+"pieces": 57,
+"names": [
+"Aundh Ravet Road",
+"Mahatma Jyotiba Phule Flyover",
+"Sangvi Phata Underpass",
+"Sangvi Phata-Mukai Chowk BRTS Road"
+]
+},
+{
+"x": -13470,
+"z": -15019,
+"worse": 1024,
+"was": 7145,
+"pieces": 99,
+"names": [
+"Gramdaivat Shree Bapdev Maharaj Flyover",
+"Gramdaivat Shree Bapdev Maharaj Flyover Ramp",
+"Gramdaivat Shree Dharmanath Maharaj Flyover",
+"Katraj - Dehu Road Bypass"
+]
+},
+{
+"x": -4851,
+"z": -15774,
+"worse": 1014,
+"was": 1615,
+"pieces": 22,
+"names": [
+"BRTS",
+"Chikhali - Kaspate Vasti BRTS Road Chikali Road",
+"Spine Road",
+"Spine Road Flyover"
+]
+},
+{
+"x": -7573,
+"z": -8322,
+"worse": 1005,
+"was": 2512,
+"pieces": 31,
+"names": [
+"Jagtap Dairy-Wakad Road",
+"Nashik Phata - Wakad BRTS",
+"Rahatani Road",
+"Roseland Residency Road"
+]
+},
+{
+"x": -577,
+"z": -1241,
+"worse": 950,
+"was": 2719,
+"pieces": 58,
+"names": [
+"COEP Road",
+"Mokshagundam Vishweshvarayya Flyover",
+"Old Pune–Mumbai Highway"
+]
+},
+{
+"x": 964,
+"z": 2728,
+"worse": 949,
+"was": 980,
+"pieces": 23,
+"names": [
+"Bharat Ratna Doctor Babasaheb Ambedkar Flyover",
+"Jawaharlal Nehru Marg"
+]
+},
+{
+"x": -8400,
+"z": -15058,
+"worse": 895,
+"was": 0,
+"pieces": 1,
+"names": [
+"Service Road"
+]
+},
+{
+"x": -10163,
+"z": -8650,
+"worse": 754,
+"was": 2605,
+"pieces": 256,
+"names": [
+"Bharat Kalatenagar Path",
+"Bhausaheb Kalatenagar Lane 1",
+"Bhausaheb Kalatenagar Lane 2",
+"Dange Chowk-Wakad Road"
+]
+},
+{
+"x": -1072,
+"z": -1116,
+"worse": 737,
+"was": 644,
+"pieces": 34,
+"names": [
+"Ganeshkhind Road",
+"Shivaji Road",
+"Shivajinagar Railway Station Road"
+]
+},
+{
+"x": 111,
+"z": 7977,
+"worse": 693,
+"was": 266,
+"pieces": 7,
+"names": [
+"Katraj Flyover",
+"Katraj Kondhwa Road"
+]
+},
+{
+"x": 2080,
+"z": 1129,
+"worse": 664,
+"was": 680,
+"pieces": 117,
+"names": [
+"Castellino Marg",
+"East Street",
+"General Thimayya Road",
+"Jan Mohammed Road"
+]
+},
+{
+"x": -4233,
+"z": 5630,
+"worse": 543,
+"was": 0,
+"pieces": 1,
+"names": [
+"Sinhagad Road"
+]
+},
+{
+"x": -8491,
+"z": 1405,
+"worse": 519,
+"was": 1502,
+"pieces": 14,
+"names": [
+"Mulshi Road",
+"Mulshi Road Underpass",
+"Paud Road"
+]
+},
+{
+"x": -8087,
+"z": -7953,
+"worse": 503,
+"was": 35,
+"pieces": 1,
+"names": []
+},
+{
+"x": 12865,
+"z": 10379,
+"worse": 496,
+"was": 258,
+"pieces": 6,
+"names": [
+"Saswad Road"
+]
+},
+{
+"x": -7643,
+"z": -7700,
+"worse": 440,
+"was": 3293,
+"pieces": 12,
+"names": [
+"Aundh Ravet Road",
+"Jagtap Dairy Flyover"
+]
+},
+{
+"x": -12719,
+"z": -7873,
+"worse": 427,
+"was": 180,
+"pieces": 42,
+"names": [
+"Hinjawadi Phase 1 Road",
+"Hinjawadi Phase 1 road",
+"Hinjawadi Phase 2 Road",
+"Hinjawadi Road"
+]
+},
+{
+"x": -270,
+"z": 5629,
+"worse": 419,
+"was": 6067,
+"pieces": 8,
+"names": [
+"KK Market road",
+"Katraj - Swargate BRTS",
+"Sambaji Nagar Road",
+"Satara Road"
+]
+},
+{
+"x": -3524,
+"z": 1483,
+"worse": 418,
+"was": 2067,
+"pieces": 30,
+"names": [
+"Karve Road",
+"Paud Road",
+"Svatantryaveer Savarkar Flyover",
+"Vishwanath Dinkar Narawane Path"
+]
+},
+{
+"x": -9605,
+"z": -13737,
+"worse": 417,
+"was": 1795,
+"pieces": 55,
+"names": [
+"Akurdi Chikhali Road",
+"Bijali Nagar - Pradhikaran Bridge",
+"Gurudwara Road",
+"Gurudwara-Biajli Nagar Road"
+]
+},
+{
+"x": -13316,
+"z": -7294,
+"worse": 406,
+"was": 2124,
+"pieces": 21,
+"names": [
+"Blue Ridge Road, Phase 1",
+"Hinjawadi Phase 1 road",
+"Maan road",
+"Rajiv Gandhi MIDC Road"
+]
+},
+{
+"x": -4991,
+"z": 3626,
+"worse": 363,
+"was": 1695,
+"pieces": 10,
+"names": [
+"Karve Road",
+"Karvenagar Flyover"
+]
+},
+{
+"x": -5254,
+"z": 6680,
+"worse": 334,
+"was": 904,
+"pieces": 23,
+"names": [
+"Dhayari Phata Over Bridge",
+"Narveer Tanaji Malusare Marg (Sinhagad Road)",
+"Sinhagad Road"
+]
+},
+{
+"x": -4247,
+"z": 6324,
+"worse": 324,
+"was": 1763,
+"pieces": 32,
+"names": [
+"Katraj - Dehu Road Bypass",
+"Navale Flyover",
+"Sinhgad Road exit"
+]
+},
+{
+"x": 4852,
+"z": 5721,
+"worse": 304,
+"was": 138,
+"pieces": 43,
+"names": [
+"Celesta Internal Road",
+"Dorabjee Paradise Rd.",
+"VIBGYOR School Rd."
+]
+},
+{
+"x": -11964,
+"z": -8118,
+"worse": 273,
+"was": 1740,
+"pieces": 234,
+"names": [
+"Casa Imperia Road",
+"Dange Chowk Road",
+"Hinjawadi Road",
+"New Wakad - Hinjawadi Link Road"
+]
+},
+{
+"x": -8133,
+"z": -7961,
+"worse": 252,
+"was": 21,
+"pieces": 1,
+"names": []
+},
+{
+"x": -7681,
+"z": -4913,
+"worse": 245,
+"was": 118,
+"pieces": 13,
+"names": [
+"Pimple Nilakh Road"
+]
+},
+{
+"x": 7783,
+"z": -1743,
+"worse": 217,
+"was": 1120,
+"pieces": 32,
+"names": [
+"Kharadi Bypass",
+"Magarpatta Road",
+"Mundhwa Road",
+"Riverfront Road"
+]
+},
+{
+"x": 4876,
+"z": -831,
+"worse": 208,
+"was": 405,
+"pieces": 6,
+"names": [
+"Bhagwan Tatyasaheb Kawade Marg",
+"Shreenath Mhaskoba Flyover"
+]
+},
+{
+"x": -11559,
+"z": -9269,
+"worse": 202,
+"was": 54,
+"pieces": 2,
+"names": [
+"Dange Chowk Road"
+]
+},
+{
+"x": -167,
+"z": 6952,
+"worse": 199,
+"was": 1547,
+"pieces": 10,
+"names": [
+"Katraj - Swargate BRTS",
+"Satara Road"
+]
+},
+{
+"x": -739,
+"z": -315,
+"worse": 195,
+"was": 320,
+"pieces": 17,
+"names": [
+"Appasaheb Shinde Path"
+]
+},
+{
+"x": -5530,
+"z": -5716,
+"worse": 185,
+"was": 27,
+"pieces": 1,
+"names": [
+"Kalewadi Main Road * Aundh-Ravet Road"
+]
+},
+{
+"x": 11851,
+"z": 8233,
+"worse": 182,
+"was": 425,
+"pieces": 35,
+"names": [
+"Saswad Road"
+]
+},
+{
+"x": -13365,
+"z": -14696,
+"worse": 173,
+"was": 30,
+"pieces": 1,
+"names": []
+},
+{
+"x": 3079,
+"z": -3259,
+"worse": 172,
+"was": 541,
+"pieces": 10,
+"names": [
+"Dharmveer Chhatrapati Shambhaji Maharaj Flyover",
+"National Games Marg"
+]
+},
+{
+"x": -12799,
+"z": -6874,
+"worse": 169,
+"was": 46,
+"pieces": 14,
+"names": [
+"Blue Ridge Road, Phase 1"
+]
+},
+{
+"x": -8033,
+"z": -7943,
+"worse": 169,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -6510,
+"z": -6793,
+"worse": 161,
+"was": 1209,
+"pieces": 8,
+"names": [
+"Aundh Ravet Road"
+]
+},
+{
+"x": -13985,
+"z": -16330,
+"worse": 160,
+"was": 1137,
+"pieces": 1,
+"names": []
+},
+{
+"x": -1769,
+"z": 403,
+"worse": 149,
+"was": 273,
+"pieces": 27,
+"names": [
+"Deccan Bus Stop Lane 2",
+"Deccan Bus Stop Lane 3",
+"Deccan Bus Stop Lane 4",
+"Deccan Bus Stop Lane 5"
+]
+},
+{
+"x": 212,
+"z": -17383,
+"worse": 149,
+"was": 394,
+"pieces": 14,
+"names": [
+"Dehu - Alandi Road",
+"Indrayani Road"
+]
+},
+{
+"x": 157,
+"z": 2188,
+"worse": 134,
+"was": 79,
+"pieces": 1,
+"names": [
+"Jagannath Shankarsheth Marg"
+]
+},
+{
+"x": -8017,
+"z": -7940,
+"worse": 132,
+"was": 17,
+"pieces": 1,
+"names": []
+},
+{
+"x": 3059,
+"z": -3106,
+"worse": 122,
+"was": 23,
+"pieces": 1,
+"names": [
+"National Games Marg"
+]
+},
+{
+"x": 134,
+"z": -4000,
+"worse": 121,
+"was": 61,
+"pieces": 10,
+"names": [
+"Mula Road"
+]
+},
+{
+"x": 2689,
+"z": -1969,
+"worse": 113,
+"was": 408,
+"pieces": 15,
+"names": [
+"Koregaon Road",
+"Mangaldas Road"
+]
+},
+{
+"x": -13763,
+"z": -15733,
+"worse": 112,
+"was": 939,
+"pieces": 8,
+"names": [
+"Gramdaivat Shree Bapdev Maharaj Flyover",
+"Katraj - Dehu Road Bypass"
+]
+},
+{
+"x": -12507,
+"z": -7861,
+"worse": 111,
+"was": 268,
+"pieces": 30,
+"names": [
+"Hinjawadi Road",
+"Vasant Utsav Society road"
+]
+},
+{
+"x": -3647,
+"z": -14860,
+"worse": 110,
+"was": 20,
+"pieces": 6,
+"names": []
+},
+{
+"x": -7406,
+"z": -2506,
+"worse": 109,
+"was": 71,
+"pieces": 1,
+"names": []
+},
+{
+"x": 1573,
+"z": -12533,
+"worse": 106,
+"was": 486,
+"pieces": 35,
+"names": [
+"Alandi Road",
+"Sant Dyaneshwar Marg",
+"Sant Jnaneshwar Marg"
+]
+},
+{
+"x": -4783,
+"z": 6389,
+"worse": 106,
+"was": 784,
+"pieces": 10,
+"names": [
+"Dhayari Phata Over Bridge",
+"Narveer Tanaji Malusare Marg (Sinhagad Road)",
+"Sinhagad Road"
+]
+},
+{
+"x": -3873,
+"z": -9957,
+"worse": 105,
+"was": 1052,
+"pieces": 1,
+"names": [
+"Nashik Phata-Wakad Chowk Bridge"
+]
+},
+{
+"x": -5550,
+"z": -5796,
+"worse": 102,
+"was": 27,
+"pieces": 1,
+"names": [
+"Aundh Ravet Road"
+]
+},
+{
+"x": -10033,
+"z": -14765,
+"worse": 98,
+"was": 216,
+"pieces": 10,
+"names": [
+"Agrasen Maharaj Marg",
+"Akurdi Railway Station Road",
+"Babasaheb Ambedkar Marg"
+]
+},
+{
+"x": -6342,
+"z": -8625,
+"worse": 98,
+"was": 229,
+"pieces": 1,
+"names": [
+"Wakad - Nashik Phata BRTS Road | Wakad - Bhosari BRTS Road | Nashik Phata Road"
+]
+},
+{
+"x": -3513,
+"z": -15365,
+"worse": 97,
+"was": 244,
+"pieces": 39,
+"names": [
+"Moshi High Street Link Road",
+"Spine Road"
+]
+},
+{
+"x": -6483,
+"z": 1841,
+"worse": 93,
+"was": 0,
+"pieces": 10,
+"names": [
+"DP Road"
+]
+},
+{
+"x": -787,
+"z": -1482,
+"worse": 92,
+"was": 18,
+"pieces": 1,
+"names": [
+"Old Pune–Mumbai Highway"
+]
+},
+{
+"x": 4560,
+"z": -1056,
+"worse": 89,
+"was": 149,
+"pieces": 13,
+"names": [
+"BG Shirke Road",
+"Ghorpadi Road",
+"Shreenath Mhaskoba Flyover"
+]
+},
+{
+"x": -10284,
+"z": -10910,
+"worse": 89,
+"was": 1020,
+"pieces": 6,
+"names": [
+"Aundh Ravet Road",
+"Ravet To Aundh BRTS Road",
+"Shree Chatrapati Shivaji Maharaj Flyover"
+]
+},
+{
+"x": 1997,
+"z": -99,
+"worse": 88,
+"was": 117,
+"pieces": 43,
+"names": [
+"Bund Garden Road",
+"Colonel Tarapore Marg",
+"Mahadji Shinde Bhavan BSNL Exchange Road",
+"Mahatma Gandhi Marg"
+]
+},
+{
+"x": 3202,
+"z": -3901,
+"worse": 85,
+"was": 1817,
+"pieces": 4,
+"names": [
+"Dharmveer Chhatrapati Shambhaji Maharaj Flyover",
+"National Games Marg"
+]
+},
+{
+"x": -6074,
+"z": -8625,
+"worse": 75,
+"was": 3680,
+"pieces": 10,
+"names": [
+"Nashik Phata - Wakad BRTS"
+]
+},
+{
+"x": 7747,
+"z": 2397,
+"worse": 75,
+"was": 19,
+"pieces": 2,
+"names": [
+"Sasane Nagar Road"
+]
+},
+{
+"x": -5810,
+"z": -14048,
+"worse": 74,
+"was": 279,
+"pieces": 6,
+"names": [
+"Chatrapati Rajarshi Shahu Maharaj Flyover",
+"Chikhali - Kaspate Vasti BRTS Road | Telco Road | Chinchwad Station Road"
+]
+},
+{
+"x": 7827,
+"z": -1900,
+"worse": 74,
+"was": 224,
+"pieces": 1,
+"names": []
+},
+{
+"x": 6481,
+"z": -8073,
+"worse": 72,
+"was": 196,
+"pieces": 17,
+"names": [
+"Lohgaon - Wagholi Road",
+"Lohgaon Road"
+]
+},
+{
+"x": 1316,
+"z": 2005,
+"worse": 68,
+"was": 723,
+"pieces": 1,
+"names": [
+"Jagannath Shankarsheth Marg"
+]
+},
+{
+"x": 5264,
+"z": -1149,
+"worse": 66,
+"was": 236,
+"pieces": 16,
+"names": [
+"Mundhwa Road",
+"Shreenath Mhaskoba Flyover"
+]
+},
+{
+"x": -919,
+"z": -822,
+"worse": 64,
+"was": 102,
+"pieces": 10,
+"names": [
+"Dr. Rajendra Prasad Path",
+"Jangli Maharaj Path",
+"Shivaji Road"
+]
+},
+{
+"x": -1770,
+"z": -1322,
+"worse": 59,
+"was": 1226,
+"pieces": 8,
+"names": [
+"Bharatratna Atal Bihari Vajpayee Flyover",
+"Ganeshkhind Road"
+]
+},
+{
+"x": -17520,
+"z": -19874,
+"worse": 58,
+"was": 0,
+"pieces": 31,
+"names": []
+},
+{
+"x": 2702,
+"z": -2780,
+"worse": 57,
+"was": 301,
+"pieces": 1,
+"names": [
+"Nagar Road"
+]
+},
+{
+"x": -3778,
+"z": 6734,
+"worse": 55,
+"was": 258,
+"pieces": 1,
+"names": [
+"Navale Flyover"
+]
+},
+{
+"x": -6164,
+"z": -11142,
+"worse": 53,
+"was": 132,
+"pieces": 32,
+"names": [
+"Jawaharlal Nehru Road",
+"Jawaharlal Nehru Road Hedgewar Path",
+"River Road"
+]
+},
+{
+"x": 3161,
+"z": -3748,
+"worse": 52,
+"was": 494,
+"pieces": 1,
+"names": [
+"National Games Marg"
+]
+},
+{
+"x": -14876,
+"z": -18618,
+"worse": 50,
+"was": 276,
+"pieces": 67,
+"names": [
+"Katraj - Dehu Road Bypass",
+"Old Pune–Mumbai Highway"
+]
+},
+{
+"x": 9053,
+"z": 3683,
+"worse": 50,
+"was": 12,
+"pieces": 1,
+"names": []
+},
+{
+"x": 7643,
+"z": -1071,
+"worse": 48,
+"was": 845,
+"pieces": 8,
+"names": [
+"Magarpatta Road",
+"Mundhwa Road Railway Flyover"
+]
+},
+{
+"x": -1093,
+"z": -11095,
+"worse": 46,
+"was": 241,
+"pieces": 3,
+"names": [
+"Bhosari Flyover",
+"Pune Nashik Road"
+]
+},
+{
+"x": -1772,
+"z": 1005,
+"worse": 45,
+"was": 0,
+"pieces": 1,
+"names": [
+"Lalbahadur Shashtri Marg"
+]
+},
+{
+"x": -7975,
+"z": 1498,
+"worse": 40,
+"was": 429,
+"pieces": 1,
+"names": []
+},
+{
+"x": -311,
+"z": 2115,
+"worse": 39,
+"was": 133,
+"pieces": 1,
+"names": [
+"Balaji Vishwanath Path"
+]
+},
+{
+"x": -11593,
+"z": -13192,
+"worse": 33,
+"was": 707,
+"pieces": 1,
+"names": []
+},
+{
+"x": -10752,
+"z": -9662,
+"worse": 33,
+"was": 0,
+"pieces": 10,
+"names": []
+},
+{
+"x": 4646,
+"z": -2097,
+"worse": 31,
+"was": 64,
+"pieces": 4,
+"names": [
+"North Main Road"
+]
+},
+{
+"x": -9001,
+"z": -5956,
+"worse": 30,
+"was": 70,
+"pieces": 6,
+"names": [
+"Balewadi High Street",
+"Balewadi Road",
+"Sopan Baug Road"
+]
+},
+{
+"x": -509,
+"z": -152,
+"worse": 30,
+"was": 789,
+"pieces": 24,
+"names": [
+"Agarwal Marg",
+"Bajirao Road",
+"Shivaji Bridge",
+"Shivaji Road"
+]
+},
+{
+"x": 3161,
+"z": -3615,
+"worse": 29,
+"was": 90,
+"pieces": 6,
+"names": [
+"Don Bosco Road",
+"Loop Road",
+"National Games Marg"
+]
+},
+{
+"x": -10852,
+"z": -7975,
+"worse": 27,
+"was": 1367,
+"pieces": 19,
+"names": [
+"Hinjawadi Road",
+"To NH4 Bypass",
+"Wakad Exit",
+"Wakad Flyover"
+]
+},
+{
+"x": -14536,
+"z": -5673,
+"worse": 27,
+"was": 69,
+"pieces": 8,
+"names": [
+"Pathak Rd"
+]
+},
+{
+"x": -6082,
+"z": -8572,
+"worse": 27,
+"was": 88,
+"pieces": 2,
+"names": [
+"Wakad - Nashik Phata BRTS Road | Wakad - Bhosari BRTS Road | Nashik Phata Road"
+]
+},
+{
+"x": -3945,
+"z": -9733,
+"worse": 27,
+"was": 344,
+"pieces": 2,
+"names": [
+"Bharatratna J.R.D Tata Flyover"
+]
+},
+{
+"x": 10557,
+"z": 2450,
+"worse": 26,
+"was": 134,
+"pieces": 69,
+"names": [
+"Solapur Road"
+]
+},
+{
+"x": -5469,
+"z": 6820,
+"worse": 26,
+"was": 110,
+"pieces": 42,
+"names": [
+"Rajyog Society Road",
+"Sinhagad Road",
+"Stature Society Internal Road"
+]
+},
+{
+"x": 5071,
+"z": -6426,
+"worse": 26,
+"was": 24,
+"pieces": 8,
+"names": [
+"Airport New Road",
+"Airport Road"
+]
+},
+{
+"x": -1333,
+"z": -1159,
+"worse": 26,
+"was": 682,
+"pieces": 14,
+"names": [
+"Bharatratna Atal Bihari Vajpayee Flyover",
+"Ganeshkhind Road"
+]
+},
+{
+"x": -5392,
+"z": -4479,
+"worse": 25,
+"was": 73,
+"pieces": 6,
+"names": [
+"AIMS Road",
+"ITI Road",
+"Ramchandra Gayakwad Path",
+"Sanghvi Kesari Road"
+]
+},
+{
+"x": -5707,
+"z": 6884,
+"worse": 24,
+"was": 22,
+"pieces": 15,
+"names": [
+"Sinhagad Road"
+]
+},
+{
+"x": -14922,
+"z": -8503,
+"worse": 24,
+"was": 286,
+"pieces": 5,
+"names": [
+"Hinjawadi Phase 2 Road"
+]
+},
+{
+"x": -4840,
+"z": -4543,
+"worse": 24,
+"was": 36,
+"pieces": 6,
+"names": [
+"Ramchandra Gayakwad Path",
+"Sanghvi Kesari Road",
+"University Road"
+]
+},
+{
+"x": 2662,
+"z": -5913,
+"worse": 24,
+"was": 0,
+"pieces": 1,
+"names": [
+"Vishrantwadi - Airport Road"
+]
+},
+{
+"x": 5907,
+"z": -11421,
+"worse": 21,
+"was": 230,
+"pieces": 1,
+"names": [
+"DY Patil University Road"
+]
+},
+{
+"x": 7587,
+"z": 3329,
+"worse": 21,
+"was": 37,
+"pieces": 1,
+"names": [
+"Sasane Nagar Road"
+]
+},
+{
+"x": -4176,
+"z": 1059,
+"worse": 21,
+"was": 697,
+"pieces": 1,
+"names": []
+},
+{
+"x": -9505,
+"z": -3126,
+"worse": 20,
+"was": 1306,
+"pieces": 8,
+"names": [
+"Rajmata Jijau Flyover",
+"Sus Road"
+]
+},
+{
+"x": -172,
+"z": 6901,
+"worse": 20,
+"was": 208,
+"pieces": 1,
+"names": []
+},
+{
+"x": -1001,
+"z": -1976,
+"worse": 16,
+"was": 1068,
+"pieces": 1,
+"names": []
+},
+{
+"x": -18234,
+"z": -6864,
+"worse": 0,
+"why": "a side road was dragged out of place",
+"pieces": 51,
+"names": [
+"Hinjawadi Phase 2 Road",
+"Hinjawadi Phase 3 Road",
+"Megapolis Road",
+"TCS Circle"
+]
+},
+{
+"x": 1761,
+"z": 7719,
+"worse": 0,
+"why": "a side road was dragged out of place",
+"pieces": 142,
+"names": [
+"Gokul Nagar Lane Number 3",
+"Katraj Kondhwa Road",
+"Katraj-Kondhwa Road",
+"Shri Swami Samarth Nagar"
+]
+}
+]

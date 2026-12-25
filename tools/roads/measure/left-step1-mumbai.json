@@ -1,0 +1,2122 @@
+[
+{
+"x": 3002,
+"z": -4842,
+"worse": 1712,
+"was": 6149,
+"pieces": 183,
+"names": [
+"Adi Sankaracharya Marg",
+"Central Avenue",
+"Gandhinagar Junction Flyover",
+"Hare Krishna Road"
+]
+},
+{
+"x": 8996,
+"z": -11201,
+"worse": 1628,
+"was": 11444,
+"pieces": 161,
+"names": [
+"Company Road",
+"Dharmaveer Marg",
+"Eastern Express Highway",
+"Eastern Expressway"
+]
+},
+{
+"x": -2156,
+"z": -12574,
+"worse": 1627,
+"was": 1388,
+"pieces": 16,
+"names": [
+"Times Of India Flyover",
+"Western Express Highway"
+]
+},
+{
+"x": -3651,
+"z": 12813,
+"worse": 1388,
+"was": 1415,
+"pieces": 22,
+"names": [
+"Dockyard Road"
+]
+},
+{
+"x": 9281,
+"z": 2091,
+"worse": 1187,
+"was": 613,
+"pieces": 23,
+"names": [
+"New Vashi Bridge",
+"Sion Panvel Highway",
+"Vashi Bridge"
+]
+},
+{
+"x": 8246,
+"z": -14842,
+"worse": 1170,
+"was": 84,
+"pieces": 17,
+"names": [
+"Pokhran Road 1",
+"Pu La Deshpande Marg"
+]
+},
+{
+"x": 1061,
+"z": 2221,
+"worse": 1100,
+"was": 19843,
+"pieces": 525,
+"names": [
+"Amar Mahal Junction Flyover",
+"Bhiva Bapu Magre Marg",
+"C S M T Kurla Junction Flyover",
+"C S T Kurla Junction Flyover"
+]
+},
+{
+"x": 8532,
+"z": 2277,
+"worse": 1072,
+"was": 0,
+"pieces": 1,
+"names": [
+"Vashi Bridge"
+]
+},
+{
+"x": -5658,
+"z": -6663,
+"worse": 988,
+"was": 1034,
+"pieces": 36,
+"names": [
+"BMC Marg",
+"Balasaheb Devras Road",
+"Lokhandwala Circle",
+"Purshottam Tondan Marg"
+]
+},
+{
+"x": -5071,
+"z": -3977,
+"worse": 970,
+"was": 2055,
+"pieces": 107,
+"names": [
+"Bhakti Vedanta Swami Marg",
+"Bhakti Vendanta Swami Marg",
+"CD Barfiwala Road",
+"Cross Road No 12"
+]
+},
+{
+"x": -4912,
+"z": 17035,
+"worse": 803,
+"was": 1288,
+"pieces": 73,
+"names": [
+"Battery Street",
+"Chhatrapati Shivaji Maharaj Marg",
+"Esplanade Avenue",
+"Kaikhushru Dubash Marg"
+]
+},
+{
+"x": 614,
+"z": 2902,
+"worse": 682,
+"was": 793,
+"pieces": 18,
+"names": [
+"Sahitya Ratna Annabhau Sathe Flyover",
+"Sion Panvel Highway"
+]
+},
+{
+"x": 4800,
+"z": 3764,
+"worse": 655,
+"was": 2629,
+"pieces": 27,
+"names": [
+"BARC Flyover",
+"Sion Panvel Highway"
+]
+},
+{
+"x": -6860,
+"z": 9665,
+"worse": 618,
+"was": 2345,
+"pieces": 10,
+"names": [
+"Dr Annie Besant Road"
+]
+},
+{
+"x": -4053,
+"z": 2223,
+"worse": 616,
+"was": 1012,
+"pieces": 25,
+"names": [
+"Anant Kanekar Marg",
+"Kherwadi Road"
+]
+},
+{
+"x": -2365,
+"z": 7077,
+"worse": 615,
+"was": 1105,
+"pieces": 20,
+"names": [
+"R.A. Kidwai Marg",
+"Rafi Ahmed Kidwai Marg"
+]
+},
+{
+"x": -1362,
+"z": -17931,
+"worse": 581,
+"was": 254,
+"pieces": 17,
+"names": [
+"Shiv Vallabh Marg",
+"Shiva Vallabh Road"
+]
+},
+{
+"x": -3419,
+"z": 6934,
+"worse": 537,
+"was": 4180,
+"pieces": 36,
+"names": [
+"Dadar TT flyover",
+"Dr Babasaheb Ambedkar Marg (Vincent Road)",
+"Jaganath Shankur Seth (Dadar TT) Flyover",
+"Khareghat Road"
+]
+},
+{
+"x": 11315,
+"z": -12589,
+"worse": 523,
+"was": 923,
+"pieces": 14,
+"names": [
+"Saket Flyover",
+"Thane Belapur Road"
+]
+},
+{
+"x": 8494,
+"z": 14057,
+"worse": 513,
+"was": 296,
+"pieces": 20,
+"names": [
+"JNPT Terminal 1",
+"JNPT Terminal 1 Flyover"
+]
+},
+{
+"x": -4570,
+"z": -7329,
+"worse": 398,
+"was": 279,
+"pieces": 20,
+"names": [
+"Behrambaug Road",
+"Link Road"
+]
+},
+{
+"x": 8918,
+"z": -16104,
+"worse": 393,
+"was": 2183,
+"pieces": 118,
+"names": [
+"Glady's Alwares Avenue",
+"Harasiddh Park Road",
+"Lok Puram Internal Road",
+"Mission Drive"
+]
+},
+{
+"x": -3564,
+"z": -16473,
+"worse": 387,
+"was": 2032,
+"pieces": 265,
+"names": [
+"Amarkant Jha Road",
+"Babhai Gaothan Marg",
+"Baburao Paranjpe Marg",
+"Chandavarkar Lane"
+]
+},
+{
+"x": 9203,
+"z": -10209,
+"worse": 381,
+"was": 316,
+"pieces": 28,
+"names": [
+"Mulund Exit",
+"Mulund Thane Service Road",
+"Mulund- Thane Link Service Road",
+"Veer Savarkar Road"
+]
+},
+{
+"x": -2415,
+"z": 5730,
+"worse": 362,
+"was": 677,
+"pieces": 16,
+"names": [
+"Laxmibai Kelkar Marg",
+"Nathalal Parekh Marg",
+"Nathalal Parekh Road",
+"Scheme 57 Road no.14A"
+]
+},
+{
+"x": 2240,
+"z": 974,
+"worse": 355,
+"was": 4350,
+"pieces": 352,
+"names": [
+"Barrister Nath Pai Road",
+"Bhaweshwar Road",
+"Chembur Flyover",
+"Chheda Nagar Service Road"
+]
+},
+{
+"x": -865,
+"z": -14898,
+"worse": 353,
+"was": 995,
+"pieces": 23,
+"names": [
+"Thakur Road",
+"Thakur Village Road"
+]
+},
+{
+"x": -1294,
+"z": 3881,
+"worse": 349,
+"was": 407,
+"pieces": 24,
+"names": [
+"Road No 1",
+"Road No 2",
+"Road No 29",
+"Road Number 29"
+]
+},
+{
+"x": -4952,
+"z": 12299,
+"worse": 330,
+"was": 938,
+"pieces": 30,
+"names": [
+"A Patil Flyover",
+"Olivant Flyover",
+"Parel Road",
+"S B Dhody Marg (Nesbit Road)"
+]
+},
+{
+"x": 9599,
+"z": -12885,
+"worse": 308,
+"was": 1031,
+"pieces": 26,
+"names": [
+"Almeda Chowk Flyover",
+"Lal Bahadur Shastri Marg"
+]
+},
+{
+"x": -5053,
+"z": 11077,
+"worse": 303,
+"was": 1003,
+"pieces": 99,
+"names": [
+"Keshavrao Khadye Marg",
+"N M Joshi Marg",
+"Station Road"
+]
+},
+{
+"x": -774,
+"z": -13929,
+"worse": 303,
+"was": 635,
+"pieces": 3,
+"names": [
+"Thakur Road"
+]
+},
+{
+"x": 3614,
+"z": 406,
+"worse": 299,
+"was": 1417,
+"pieces": 10,
+"names": [
+"Eastern Express Highway",
+"Kamraj Nagar Flyover"
+]
+},
+{
+"x": -3371,
+"z": 6835,
+"worse": 295,
+"was": 463,
+"pieces": 18,
+"names": [
+"Dr Babasaheb Ambedkar Marg (Vincent Road)",
+"Khodadad Circle"
+]
+},
+{
+"x": 9610,
+"z": 17271,
+"worse": 283,
+"was": 407,
+"pieces": 10,
+"names": [
+"JNPT Terminal 2"
+]
+},
+{
+"x": 9076,
+"z": 14593,
+"worse": 282,
+"was": 284,
+"pieces": 4,
+"names": [
+"JNPT Terminal 1 Flyover"
+]
+},
+{
+"x": 9244,
+"z": 17194,
+"worse": 279,
+"was": 669,
+"pieces": 6,
+"names": [
+"JNPT Terminal 2 Flyover"
+]
+},
+{
+"x": -5959,
+"z": 17902,
+"worse": 277,
+"was": 2657,
+"pieces": 227,
+"names": [
+"Backbay Depot Road",
+"Captain Prakash Pethe Marg",
+"Fazal Road",
+"GD Somani Road"
+]
+},
+{
+"x": -293,
+"z": 3312,
+"worse": 265,
+"was": 295,
+"pieces": 1,
+"names": []
+},
+{
+"x": -6487,
+"z": 12835,
+"worse": 262,
+"was": 672,
+"pieces": 2,
+"names": [
+"Allibhai Premji Marg (Foras Road)"
+]
+},
+{
+"x": -1345,
+"z": -14809,
+"worse": 254,
+"was": 158,
+"pieces": 1,
+"names": []
+},
+{
+"x": 3300,
+"z": -1339,
+"worse": 254,
+"was": 1518,
+"pieces": 17,
+"names": [
+"Ghatkopar-Andheri Link Road Extention",
+"Lal Bahadur Shastri Marg",
+"Vasantdada Patil Marg"
+]
+},
+{
+"x": -3498,
+"z": 1052,
+"worse": 247,
+"was": 1780,
+"pieces": 10,
+"names": [
+"Kalina-Vakola Flyover",
+"Western Express Highway"
+]
+},
+{
+"x": -780,
+"z": -13905,
+"worse": 244,
+"was": 1052,
+"pieces": 8,
+"names": []
+},
+{
+"x": -2047,
+"z": 4785,
+"worse": 242,
+"was": 1363,
+"pieces": 10,
+"names": [
+"Laxmibai Kelkar Marg",
+"Sion Hospital Flyover"
+]
+},
+{
+"x": 10984,
+"z": -13068,
+"worse": 225,
+"was": 112,
+"pieces": 6,
+"names": [
+"Saket - Kalwa Road",
+"Saket Flyover"
+]
+},
+{
+"x": -7937,
+"z": 13775,
+"worse": 221,
+"was": 30,
+"pieces": 14,
+"names": [
+"B G Kher Marg (Ridge Road)",
+"BG Kher Marg",
+"K S Tayyabji Road No 1"
+]
+},
+{
+"x": -4314,
+"z": 8420,
+"worse": 220,
+"was": 552,
+"pieces": 12,
+"names": [
+"Dr Babasaheb Ambedkar Marg (Vincent Road)",
+"Dr Batliwala Marg",
+"Hindmata Flyover"
+]
+},
+{
+"x": -789,
+"z": -20966,
+"worse": 210,
+"was": 1053,
+"pieces": 182,
+"names": [
+"Miragaon Road",
+"Penkarpada Road",
+"Poonam Sagar Road",
+"Royal Park"
+]
+},
+{
+"x": -3518,
+"z": 7046,
+"worse": 208,
+"was": 177,
+"pieces": 1,
+"names": [
+"Dr Babasaheb Ambedkar Marg (Vincent Road)"
+]
+},
+{
+"x": -6742,
+"z": 9317,
+"worse": 205,
+"was": 217,
+"pieces": 1,
+"names": [
+"Dr Annie Besant Road"
+]
+},
+{
+"x": -1566,
+"z": 3964,
+"worse": 200,
+"was": 3906,
+"pieces": 22,
+"names": [
+"Laxmibai Kelkar Marg",
+"Sion Circle Flyover",
+"Sion Flyover",
+"Sion Panvel Highway"
+]
+},
+{
+"x": -2734,
+"z": -3223,
+"worse": 198,
+"was": 671,
+"pieces": 18,
+"names": [
+"Sahar Road",
+"Service Road",
+"Service road",
+"V K Krishna Marg"
+]
+},
+{
+"x": 2872,
+"z": -1266,
+"worse": 191,
+"was": 22,
+"pieces": 1,
+"names": []
+},
+{
+"x": -5061,
+"z": -6329,
+"worse": 185,
+"was": 101,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": -5761,
+"z": 9525,
+"worse": 183,
+"was": 660,
+"pieces": 8,
+"names": [
+"Senapati Bapat Marg",
+"Senapati Flyover"
+]
+},
+{
+"x": -1747,
+"z": -16338,
+"worse": 183,
+"was": 695,
+"pieces": 1,
+"names": []
+},
+{
+"x": 3089,
+"z": 3760,
+"worse": 177,
+"was": 2497,
+"pieces": 49,
+"names": [
+"Choitram Gidwani Marg (Kolwada Borla Road)",
+"Din Quarry Road",
+"Eden Garden Bunglows Road",
+"Sion Panvel Highway"
+]
+},
+{
+"x": -8855,
+"z": 14578,
+"worse": 176,
+"was": 616,
+"pieces": 32,
+"names": [
+"B G Kher Marg (Ridge Road)",
+"Dongarsi Cross Lane",
+"Dongarsi Road",
+"Jaganath Shankar Hetil Road"
+]
+},
+{
+"x": -2466,
+"z": -8215,
+"worse": 152,
+"was": 4311,
+"pieces": 52,
+"names": [
+"Service Road"
+]
+},
+{
+"x": 2023,
+"z": 1659,
+"worse": 150,
+"was": 150,
+"pieces": 1,
+"names": []
+},
+{
+"x": 5141,
+"z": -4988,
+"worse": 141,
+"was": 1470,
+"pieces": 22,
+"names": [
+"Jogeshwari-Vikroli Link Road",
+"Jogeshwari-Vikroli Link Road Railway Flyover"
+]
+},
+{
+"x": 9157,
+"z": -11663,
+"worse": 141,
+"was": 743,
+"pieces": 18,
+"names": [
+"Mahatama Gandhi Road",
+"Prashant Nagar Road",
+"Sant Namdeo Flyover"
+]
+},
+{
+"x": 9439,
+"z": -17312,
+"worse": 137,
+"was": 742,
+"pieces": 47,
+"names": [
+"Glady's Alwares Avenue",
+"Neelkanth Road",
+"Omnitek Road",
+"Pokharan Road 3"
+]
+},
+{
+"x": 3163,
+"z": -4837,
+"worse": 121,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -5391,
+"z": 8770,
+"worse": 117,
+"was": 617,
+"pieces": 22,
+"names": [
+"Senapati Bapat Marg",
+"Senapati Bapat Marg (Tulsi Pipe Road)",
+"Senapati Flyover"
+]
+},
+{
+"x": -5887,
+"z": 15035,
+"worse": 116,
+"was": 2175,
+"pieces": 74,
+"names": [
+"G Road (MGCM Anuvrat Marg)",
+"Marine Drive",
+"Marine Lines Flyover",
+"Shamaldas Gandhi Road"
+]
+},
+{
+"x": -3741,
+"z": 5025,
+"worse": 114,
+"was": 134,
+"pieces": 1,
+"names": []
+},
+{
+"x": -5129,
+"z": -7414,
+"worse": 109,
+"was": 0,
+"pieces": 1,
+"names": [
+"Bhau Tatoba Toraskar Marg"
+]
+},
+{
+"x": -5350,
+"z": 15098,
+"worse": 106,
+"was": 872,
+"pieces": 20,
+"names": [
+"Anandilal Podar Marg",
+"Corporation Street",
+"Jagannath Shankarsheth Marg",
+"Lokmanya Tilak Road"
+]
+},
+{
+"x": -5723,
+"z": -7824,
+"worse": 105,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -6356,
+"z": 8552,
+"worse": 102,
+"was": 2479,
+"pieces": 206,
+"names": [
+"C R Marg",
+"Dr Annie Besant Road",
+"Dr E Moses Marg",
+"G M Bhosle Marg"
+]
+},
+{
+"x": -2748,
+"z": -3072,
+"worse": 102,
+"was": 2271,
+"pieces": 8,
+"names": [
+"Andheri Flyover",
+"Western Express Highway"
+]
+},
+{
+"x": -2986,
+"z": -15165,
+"worse": 102,
+"was": 734,
+"pieces": 14,
+"names": [
+"Ram Baug Lane",
+"RamBaug Lane",
+"Saibaba Mandir Marg",
+"Sumer Nagar Road"
+]
+},
+{
+"x": -4264,
+"z": -2361,
+"worse": 100,
+"was": 434,
+"pieces": 17,
+"names": [
+"Swami Vivekanand Road",
+"Vaikunthlal Mehta Road",
+"Vaikunthlal Mheta Road"
+]
+},
+{
+"x": 4855,
+"z": -3422,
+"worse": 100,
+"was": 471,
+"pieces": 24,
+"names": [
+"Lal Bahadur Shastri Marg",
+"पी. सोमन मार्ग"
+]
+},
+{
+"x": -1705,
+"z": -15630,
+"worse": 98,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -5300,
+"z": 8584,
+"worse": 95,
+"was": 0,
+"pieces": 1,
+"names": [
+"Senapati Bapat Marg"
+]
+},
+{
+"x": -4115,
+"z": -17333,
+"worse": 95,
+"was": 81,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": -4460,
+"z": 15917,
+"worse": 94,
+"was": 454,
+"pieces": 15,
+"names": [
+"Adi Murzban Path",
+"Kumtha Street",
+"Shahid Bhagat Singh Marg"
+]
+},
+{
+"x": -1639,
+"z": -18032,
+"worse": 90,
+"was": 604,
+"pieces": 1,
+"names": []
+},
+{
+"x": -849,
+"z": 570,
+"worse": 90,
+"was": 36,
+"pieces": 1,
+"names": []
+},
+{
+"x": 1708,
+"z": 1213,
+"worse": 90,
+"was": 263,
+"pieces": 1,
+"names": []
+},
+{
+"x": -3876,
+"z": -3997,
+"worse": 88,
+"was": 1867,
+"pieces": 6,
+"names": [
+"Barfiwala Flyover",
+"CD Barfiwala Road"
+]
+},
+{
+"x": 4734,
+"z": -3293,
+"worse": 88,
+"was": 0,
+"pieces": 1,
+"names": [
+"Lal Bahadur Shastri Marg"
+]
+},
+{
+"x": -3643,
+"z": -10374,
+"worse": 84,
+"was": 1519,
+"pieces": 19,
+"names": [
+"Goregaon Mulund Link Road",
+"Veer Savarkar Flyover"
+]
+},
+{
+"x": -5565,
+"z": -2742,
+"worse": 84,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": 4166,
+"z": -2493,
+"worse": 83,
+"was": 66,
+"pieces": 15,
+"names": [
+"Lal Bahadur Shastri Marg",
+"Powai Road"
+]
+},
+{
+"x": -2948,
+"z": -14694,
+"worse": 83,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -4891,
+"z": 11524,
+"worse": 83,
+"was": 0,
+"pieces": 1,
+"names": [
+"Dr Babasaheb Ambedkar Marg"
+]
+},
+{
+"x": -1886,
+"z": -10973,
+"worse": 80,
+"was": 122,
+"pieces": 14,
+"names": [
+"Maqbul Hayatu Pathan Road"
+]
+},
+{
+"x": -5664,
+"z": 13471,
+"worse": 80,
+"was": 502,
+"pieces": 1,
+"names": []
+},
+{
+"x": -5282,
+"z": 8548,
+"worse": 78,
+"was": 0,
+"pieces": 1,
+"names": [
+"Senapati Bapat Marg"
+]
+},
+{
+"x": -4934,
+"z": 8006,
+"worse": 76,
+"was": 3420,
+"pieces": 38,
+"names": [
+"Elphinstone Flyover",
+"Kakasaheb Gadgil Marg",
+"Senapati Bapat Marg",
+"Senapati Bapat Marg (Tulsi Pipe Road)"
+]
+},
+{
+"x": -1693,
+"z": 4541,
+"worse": 74,
+"was": 1306,
+"pieces": 119,
+"names": [
+"M Ambedkar Marg",
+"Road No 15",
+"Road No 28A",
+"Road No 28B"
+]
+},
+{
+"x": 1261,
+"z": -3768,
+"worse": 74,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -2737,
+"z": 8320,
+"worse": 73,
+"was": 710,
+"pieces": 11,
+"names": [
+"Jerbai Wadia Marg",
+"R.A. Kidwai Marg",
+"Rafi Ahmed Kidwai Marg"
+]
+},
+{
+"x": -2640,
+"z": -3709,
+"worse": 72,
+"was": 1022,
+"pieces": 12,
+"names": [
+"Guru Hargovindji Road",
+"N S Phadke Marg"
+]
+},
+{
+"x": -3172,
+"z": 6350,
+"worse": 72,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -2739,
+"z": -19232,
+"worse": 70,
+"was": 100,
+"pieces": 8,
+"names": [
+"Laxman Mhatre Road"
+]
+},
+{
+"x": 9897,
+"z": -19606,
+"worse": 70,
+"was": 493,
+"pieces": 18,
+"names": [
+"Cosmos Park Road",
+"Waghbil road"
+]
+},
+{
+"x": -6210,
+"z": -14986,
+"worse": 70,
+"was": 355,
+"pieces": 9,
+"names": [
+"Kadsiddheshwar Marg",
+"RDP Road No 1",
+"Turzon Road"
+]
+},
+{
+"x": -1626,
+"z": 2327,
+"worse": 68,
+"was": 681,
+"pieces": 25,
+"names": [
+"Avenue 3",
+"BKC Connector",
+"Street 3"
+]
+},
+{
+"x": 2165,
+"z": 2189,
+"worse": 68,
+"was": 402,
+"pieces": 23,
+"names": [
+"D Saraswati Marg (Central Avenue)",
+"Dr Babasaheb Ambedkar Udyan Circle"
+]
+},
+{
+"x": 5268,
+"z": 3449,
+"worse": 68,
+"was": 551,
+"pieces": 8,
+"names": [
+"Mankhurd Flyover",
+"Sion Panvel Highway"
+]
+},
+{
+"x": -4853,
+"z": -13134,
+"worse": 67,
+"was": 130,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": -4176,
+"z": 12286,
+"worse": 66,
+"was": 172,
+"pieces": 1,
+"names": []
+},
+{
+"x": -3457,
+"z": 8826,
+"worse": 65,
+"was": 1247,
+"pieces": 156,
+"names": [
+"Acharya Donde Marg",
+"Dr Ernest Borges Marg",
+"Dr S S Rao Marg (Govt Gate Road)",
+"G.D. Ambedkar Marg"
+]
+},
+{
+"x": -5802,
+"z": 14961,
+"worse": 65,
+"was": 184,
+"pieces": 1,
+"names": []
+},
+{
+"x": 10191,
+"z": -11364,
+"worse": 64,
+"was": 378,
+"pieces": 50,
+"names": [
+"Datta Mandir Marg",
+"Dattatray Parasnis Road",
+"Ganpat Mahadu Patil Road",
+"Harishchandra Jeevan Raut Marg"
+]
+},
+{
+"x": 9468,
+"z": -16824,
+"worse": 62,
+"was": 447,
+"pieces": 26,
+"names": [
+"Garden Estate Road",
+"Glady's Alwares Avenue",
+"Khewra circle marg",
+"Shri Gurudatta Maharaj Marg"
+]
+},
+{
+"x": -3150,
+"z": -11563,
+"worse": 62,
+"was": 53,
+"pieces": 15,
+"names": [
+"Poddar Road"
+]
+},
+{
+"x": -880,
+"z": -2549,
+"worse": 61,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -465,
+"z": 100,
+"worse": 60,
+"was": 166,
+"pieces": 17,
+"names": [
+"Kalina Kurla Road",
+"Shastri Nagar Road"
+]
+},
+{
+"x": -5739,
+"z": 14927,
+"worse": 60,
+"was": 457,
+"pieces": 1,
+"names": []
+},
+{
+"x": 4246,
+"z": 2986,
+"worse": 58,
+"was": 367,
+"pieces": 13,
+"names": [
+"Deonar Road",
+"Municipal Road"
+]
+},
+{
+"x": -5636,
+"z": -7937,
+"worse": 58,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -1736,
+"z": -15627,
+"worse": 56,
+"was": 39,
+"pieces": 1,
+"names": []
+},
+{
+"x": -4026,
+"z": -17508,
+"worse": 56,
+"was": 177,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": -4150,
+"z": -17107,
+"worse": 54,
+"was": 16,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": 9485,
+"z": -12486,
+"worse": 52,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -2688,
+"z": -17634,
+"worse": 50,
+"was": 817,
+"pieces": 60,
+"names": [
+"Devidas Road",
+"Madona Colony Road",
+"Sardar Vallabhbhai Patel Road",
+"Sudheer Phadke Flyover"
+]
+},
+{
+"x": 3211,
+"z": 2723,
+"worse": 50,
+"was": 164,
+"pieces": 10,
+"names": [
+"N G Acharya Marg"
+]
+},
+{
+"x": 11226,
+"z": -19498,
+"worse": 49,
+"was": 55,
+"pieces": 8,
+"names": [
+"Park Lane"
+]
+},
+{
+"x": -3681,
+"z": 9315,
+"worse": 48,
+"was": 56,
+"pieces": 12,
+"names": [
+"G.D. Ambedkar Marg",
+"Parel Tank Road"
+]
+},
+{
+"x": -5484,
+"z": 517,
+"worse": 47,
+"was": 216,
+"pieces": 1,
+"names": [
+"20th Road, St.Elias Marg"
+]
+},
+{
+"x": -224,
+"z": 3414,
+"worse": 47,
+"was": 1340,
+"pieces": 17,
+"names": [
+"Sewri-Chembur Road"
+]
+},
+{
+"x": 10257,
+"z": -14569,
+"worse": 46,
+"was": 160,
+"pieces": 10,
+"names": [
+"Lal Bahadur Shastri Marg",
+"Thane Ghodbunder Road"
+]
+},
+{
+"x": 1132,
+"z": -5071,
+"worse": 46,
+"was": 27,
+"pieces": 1,
+"names": []
+},
+{
+"x": -5261,
+"z": 14756,
+"worse": 45,
+"was": 247,
+"pieces": 27,
+"names": [
+"Kantilal Sharma Street",
+"R.S. Sapre Marg (Picket Road)"
+]
+},
+{
+"x": -3068,
+"z": -19545,
+"worse": 45,
+"was": 174,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": -4966,
+"z": -7881,
+"worse": 44,
+"was": 212,
+"pieces": 13,
+"names": [
+"Best Colony Road",
+"Oshiwara Police Station Road"
+]
+},
+{
+"x": 6250,
+"z": -9797,
+"worse": 43,
+"was": 339,
+"pieces": 1,
+"names": [
+"Lal Bahadur Shastri Marg"
+]
+},
+{
+"x": -5076,
+"z": -6545,
+"worse": 41,
+"was": 157,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": -3309,
+"z": 6760,
+"worse": 41,
+"was": 255,
+"pieces": 1,
+"names": [
+"Dr Babasaheb Ambedkar Marg (Vincent Road)"
+]
+},
+{
+"x": 2931,
+"z": -3945,
+"worse": 40,
+"was": 44,
+"pieces": 8,
+"names": [
+"Central Avenue",
+"Forest Street"
+]
+},
+{
+"x": -3670,
+"z": 12364,
+"worse": 40,
+"was": 140,
+"pieces": 9,
+"names": [
+"Barrister Nath Pai Marg",
+"Dockyard Road",
+"Gun Powder Road",
+"MD Naik Marg"
+]
+},
+{
+"x": -2940,
+"z": -19628,
+"worse": 40,
+"was": 27,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": -5348,
+"z": -7343,
+"worse": 39,
+"was": 621,
+"pieces": 34,
+"names": [
+"Kavi Ram Basakhetre Road",
+"Lion Sole Marg",
+"Maharana Pratap Marg",
+"PL Deshpande Marg"
+]
+},
+{
+"x": -4162,
+"z": -3097,
+"worse": 39,
+"was": 0,
+"pieces": 4,
+"names": [
+"Irla Road"
+]
+},
+{
+"x": 11844,
+"z": 1212,
+"worse": 39,
+"was": 134,
+"pieces": 8,
+"names": [
+"Sion-Panvel Highway",
+"Vashi Flyover"
+]
+},
+{
+"x": -5136,
+"z": -7338,
+"worse": 39,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -6756,
+"z": 8706,
+"worse": 38,
+"was": 288,
+"pieces": 9,
+"names": [
+"Doctor R.G. Thadani Marg",
+"Dr Annie Besant Road"
+]
+},
+{
+"x": 8823,
+"z": -12044,
+"worse": 38,
+"was": 230,
+"pieces": 4,
+"names": [
+"Service Road"
+]
+},
+{
+"x": -1762,
+"z": -17213,
+"worse": 38,
+"was": 301,
+"pieces": 1,
+"names": []
+},
+{
+"x": -5884,
+"z": -14421,
+"worse": 36,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -5633,
+"z": 10912,
+"worse": 34,
+"was": 82,
+"pieces": 1,
+"names": [
+"Sant Gadge Maharaj Chowk"
+]
+},
+{
+"x": -3689,
+"z": 6766,
+"worse": 32,
+"was": 378,
+"pieces": 10,
+"names": [
+"Lakhamasi Nappu Road"
+]
+},
+{
+"x": -2995,
+"z": 7119,
+"worse": 31,
+"was": 100,
+"pieces": 6,
+"names": [
+"G.D. Ambedkar Marg",
+"Katrak Road",
+"Tilak Road",
+"Tilak Road Extension"
+]
+},
+{
+"x": 9400,
+"z": -17852,
+"worse": 31,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": 1249,
+"z": 2862,
+"worse": 30,
+"was": 102,
+"pieces": 1,
+"names": [
+"Sion Panvel Highway"
+]
+},
+{
+"x": 10015,
+"z": -18499,
+"worse": 28,
+"was": 302,
+"pieces": 8,
+"names": [
+"Eastern Express Turnpike",
+"Patlipada Flyover",
+"Thane Ghodbunder Road"
+]
+},
+{
+"x": -5067,
+"z": -6412,
+"worse": 28,
+"was": 22,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": -4754,
+"z": 7078,
+"worse": 28,
+"was": 138,
+"pieces": 1,
+"names": []
+},
+{
+"x": -3722,
+"z": -17890,
+"worse": 28,
+"was": 16,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": -6080,
+"z": 11002,
+"worse": 28,
+"was": 830,
+"pieces": 1,
+"names": [
+"Dr E Moses Marg Flyover"
+]
+},
+{
+"x": 1268,
+"z": 1288,
+"worse": 27,
+"was": 716,
+"pieces": 25,
+"names": [
+"Lokmanya Tilak Terminus Road",
+"Road No 4"
+]
+},
+{
+"x": -1603,
+"z": -4972,
+"worse": 27,
+"was": 252,
+"pieces": 1,
+"names": []
+},
+{
+"x": 8598,
+"z": -10509,
+"worse": 27,
+"was": 228,
+"pieces": 4,
+"names": [
+"Pandit Jawaharlal Nehru Road",
+"V B Phadke Marg"
+]
+},
+{
+"x": 11123,
+"z": -20038,
+"worse": 26,
+"was": 86,
+"pieces": 13,
+"names": [
+"Carson Ridge Circus",
+"Central Avenue",
+"Regent Street"
+]
+},
+{
+"x": -2760,
+"z": 8783,
+"worse": 26,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -4149,
+"z": -17055,
+"worse": 26,
+"was": 26,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": 11151,
+"z": 19799,
+"worse": 26,
+"was": 36,
+"pieces": 1,
+"names": [
+"Panvel Uran Road"
+]
+},
+{
+"x": 3659,
+"z": 1643,
+"worse": 26,
+"was": 353,
+"pieces": 1,
+"names": [
+"Eastern Freeway"
+]
+},
+{
+"x": 8786,
+"z": -21162,
+"worse": 25,
+"was": 1157,
+"pieces": 8,
+"names": [
+"Kasarvadavali flyover",
+"Thane Ghodbunder Road"
+]
+},
+{
+"x": -6647,
+"z": -6309,
+"worse": 25,
+"was": 219,
+"pieces": 10,
+"names": [
+"Badrinath Tower Road"
+]
+},
+{
+"x": -6271,
+"z": 7676,
+"worse": 25,
+"was": 292,
+"pieces": 13,
+"names": [
+"Doctor Annie Besant Road",
+"Dr Annie Besant Road",
+"Sasmira Road"
+]
+},
+{
+"x": 3000,
+"z": -545,
+"worse": 24,
+"was": 92,
+"pieces": 8,
+"names": [
+"Jawahar Road",
+"Khokhani Lane",
+"Ratilal Mehta Marg"
+]
+},
+{
+"x": -6937,
+"z": 9789,
+"worse": 24,
+"was": 224,
+"pieces": 1,
+"names": [
+"Dr Annie Besant Road"
+]
+},
+{
+"x": 10088,
+"z": -17385,
+"worse": 24,
+"was": 372,
+"pieces": 6,
+"names": [
+"Eastern Express Turnpike",
+"Manpada Flyover"
+]
+},
+{
+"x": -8271,
+"z": 12188,
+"worse": 24,
+"was": 402,
+"pieces": 1,
+"names": []
+},
+{
+"x": 9890,
+"z": -15068,
+"worse": 24,
+"was": 56,
+"pieces": 1,
+"names": [
+"Pokhran Road 2"
+]
+},
+{
+"x": -4335,
+"z": -5155,
+"worse": 23,
+"was": 0,
+"pieces": 1,
+"names": [
+"Jai Prakash Road"
+]
+},
+{
+"x": 9644,
+"z": -19307,
+"worse": 22,
+"was": 1105,
+"pieces": 13,
+"names": [
+"Thane Ghodbunder Road",
+"Wagbil Flyover",
+"Wagbil naka Flyover"
+]
+},
+{
+"x": 1242,
+"z": -3761,
+"worse": 22,
+"was": 33,
+"pieces": 1,
+"names": []
+},
+{
+"x": -2630,
+"z": 4405,
+"worse": 21,
+"was": 25,
+"pieces": 1,
+"names": [
+"90 Feet Road"
+]
+},
+{
+"x": 9084,
+"z": -15752,
+"worse": 21,
+"was": 103,
+"pieces": 1,
+"names": []
+},
+{
+"x": -2497,
+"z": 4197,
+"worse": 21,
+"was": 0,
+"pieces": 1,
+"names": [
+"90 Feet Road"
+]
+},
+{
+"x": -1404,
+"z": 5568,
+"worse": 20,
+"was": 100,
+"pieces": 7,
+"names": [
+"M Ambedkar Marg",
+"Raoji Ganatra Road",
+"Sheikh Misari Road"
+]
+},
+{
+"x": -829,
+"z": -2508,
+"worse": 20,
+"was": 749,
+"pieces": 9,
+"names": [
+"Sahar Elevated Road"
+]
+},
+{
+"x": 10217,
+"z": -14159,
+"worse": 20,
+"was": 430,
+"pieces": 10,
+"names": [
+"Castle mill flyover",
+"Lal Bahadur Shastri Marg"
+]
+},
+{
+"x": 7439,
+"z": -10910,
+"worse": 20,
+"was": 84,
+"pieces": 13,
+"names": [
+"Dr Rajendra Prasad Road",
+"Subhash Chandra Bose Road"
+]
+},
+{
+"x": -5642,
+"z": 10944,
+"worse": 20,
+"was": 31,
+"pieces": 1,
+"names": [
+"Sant Gadge Maharaj Chowk"
+]
+},
+{
+"x": 318,
+"z": 737,
+"worse": 20,
+"was": 1287,
+"pieces": 5,
+"names": [
+"Santa Cruz – Chembur Link Road"
+]
+},
+{
+"x": 6103,
+"z": -9774,
+"worse": 19,
+"was": 213,
+"pieces": 1,
+"names": []
+},
+{
+"x": -4140,
+"z": 12108,
+"worse": 19,
+"was": 42,
+"pieces": 1,
+"names": [
+"Dr Mascarenhas Road (Mount Road)"
+]
+},
+{
+"x": -3483,
+"z": 233,
+"worse": 18,
+"was": 1377,
+"pieces": 4,
+"names": [
+"Kalina-Vakola Flyover"
+]
+},
+{
+"x": -4742,
+"z": 15618,
+"worse": 18,
+"was": 817,
+"pieces": 21,
+"names": [
+"Bora Bazaar Street",
+"Dr Dadabhai Naoroji Road",
+"Fort Street",
+"Murzban Road"
+]
+},
+{
+"x": -4150,
+"z": -17136,
+"worse": 18,
+"was": 93,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": 420,
+"z": 2124,
+"worse": 17,
+"was": 110,
+"pieces": 1,
+"names": []
+},
+{
+"x": -4424,
+"z": -15330,
+"worse": 15,
+"was": 188,
+"pieces": 1,
+"names": [
+"Chikoowadi Road"
+]
+},
+{
+"x": 2651,
+"z": 627,
+"worse": 15,
+"was": 145,
+"pieces": 1,
+"names": []
+},
+{
+"x": -5042,
+"z": 12860,
+"worse": 14,
+"was": 141,
+"pieces": 1,
+"names": [
+"Sir J.J. Road"
+]
+},
+{
+"x": -4130,
+"z": -16787,
+"worse": 14,
+"was": 27,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": -4139,
+"z": -16934,
+"worse": 14,
+"was": 27,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": -3304,
+"z": -19333,
+"worse": 14,
+"was": 27,
+"pieces": 1,
+"names": [
+"Link Road"
+]
+},
+{
+"x": -2758,
+"z": 2048,
+"worse": 13,
+"was": 223,
+"pieces": 27,
+"names": [
+"Ramakrishna Paramahansa Marg"
+]
+},
+{
+"x": -4135,
+"z": -15418,
+"worse": 13,
+"was": 260,
+"pieces": 12,
+"names": [
+"Chikoowadi Road",
+"Link Road",
+"Ramchandra M. Bhattad Road"
+]
+},
+{
+"x": 9645,
+"z": -14369,
+"worse": 13,
+"was": 0,
+"pieces": 1,
+"names": []
+},
+{
+"x": -5896,
+"z": 3085,
+"worse": 12,
+"was": 270,
+"pieces": 9,
+"names": [
+"Hill Road",
+"Pereira Road"
+]
+},
+{
+"x": -4588,
+"z": 10994,
+"worse": 0,
+"why": "a side road was dragged out of place",
+"pieces": 579,
+"names": [
+"A Patil Flyover",
+"BK Singh Marg",
+"Bhai Bal Mukund Marg",
+"Chinchpokli Flyover"
+]
+}
+]

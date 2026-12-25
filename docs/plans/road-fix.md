@@ -51,11 +51,17 @@ last, because 1 and 8 turn many of them into one road.
   from the last `npm run roads:faults` (about 8 minutes a city), so run that first.
 - `python tools/roads/measure/draw.py` draws the fixed places (`places.json`, 10 a city) from above, backup beside now.
 
-### Step 1. Join roads still drawn as two directions
-- `matchOf` in `src/net/importer.ts`: under 8 m apart, join whatever the names; 8-25 m, only nearly the same names. Both names
-  stay in search. Trial bake, then `roads:take`, as for the divided-road fix.
-- First look at 20 of the found places by eye: the 12 km and 42 km have not been checked.
-- **Done when:** the split length is down by 80 % or more, and no two different streets were joined among 20 looked at.
+### Step 1. Join roads still drawn as two directions (done 25 Dec 2026, short of its target)
+- `matchOf` in `src/net/importer.ts`: under 12 m apart, join whatever the names (8 m made roads split and join again along the
+  way); 12-25 m, only nearly the same names. An underpass never pairs with the road beside it, and nothing one-way may run between
+  the two. The better-known name is kept, the other one still finds the road in search. 20 found places were looked at by eye
+  with satellite: every pair under 12 m was one road.
+- **Result:** split length Pune 14.8 to 7.7 km (-48 %), Mumbai 43.4 to 16.8 km (-61 %). The target was -80 %. The rules alone
+  reach further, but 117 places in Pune and 201 in Mumbai were left as they were because joining made more faults there than it
+  took away, or pulled a side road out of place. They are in `tools/roads/measure/left-step1-<city>.json`, worst first.
+- Fault score: Pune 609,135 to 603,580, Mumbai 744,762 to 726,853. Width jumps rose a little (+68, +65): step 4.
+- Saved maps: a name edited on one half goes over to the joined road; edits of one half's lanes or line are listed, not applied.
+- **To do:** try the left places again after step 4, when roads have one width; what is still worse then goes to step 11.
 
 ### Step 2. Remove perimeter roads
 - `tools/roads/measure/perimeter.py` becomes `tools/roads/perimeter.ts`. Removed roads are kept in `data/removed/<city>.json`, with an undo.

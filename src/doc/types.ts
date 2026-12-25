@@ -41,6 +41,8 @@ export interface SectionObj {
   viaduct: boolean;
   /** Development Plan road reserve (m), when measured */
   reserve?: number;
+  /** its other name, where the two sides of the road have different ones in the source map (found by search) */
+  aka?: string;
   wayIds: number[];
   /** a person checked this section against the ground / imagery */
   verified?: boolean;

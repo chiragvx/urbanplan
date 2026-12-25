@@ -125,6 +125,8 @@ export interface NetSegment {
   bridge: BridgeKind;
   deck: number;
   wayIds: number[];
+  /** its other name, where the two sides of the road have different ones */
+  aka?: string;
   /** follows an interpolated profile (bridges, ramps) instead of the terrain */
   elevated?: boolean;
   /** Development Plan road reserve (m), when known */
