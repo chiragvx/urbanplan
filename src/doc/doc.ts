@@ -319,6 +319,28 @@ export class CityDoc {
     }
   }
 
+  /**
+   * A road shaped or drawn by the user keeps its line from the day it was saved; the base may have moved the junctions it
+   * ends on since (a few metres at most: tools/roads/centre.ts). Its ends go along, so it still meets them. Junctions the
+   * user placed stay the user's, and a road ending elsewhere on purpose is left.
+   */
+  private meet(ids: Iterable<Id>) {
+    for (const id of ids) {
+      const e = this.patch.get(id), o = e?.del ? undefined : e?.add?.kind === 'section' ? e.add : e?.set?.path ? this.get<'section'>(id) : undefined;
+      if (!e || !o || o.kind !== 'section' || o.path.length < 2) continue;
+      const path = o.path.map((a) => ({ ...a })); let moved = false;
+      for (const [j, a] of [[o.a, path[0]], [o.b, path[path.length - 1]]] as const) {
+        const b = this.base.get(j), p = this.patch.get(j);
+        if (b?.kind !== 'junction' || p?.del || p?.add || (p?.set && ('x' in p.set || 'z' in p.set))) continue;
+        const d = Math.hypot(b.x - a.x, b.z - a.z);
+        if (d > 0.05 && d < 5) { a.x = b.x; a.z = b.z; moved = true; }
+      }
+      if (!moved) continue;
+      this.patch.set(id, e.add ? { ...e, add: { ...o, path } } : { ...e, set: { ...e.set, path } });
+      this.cache.delete(id);
+    }
+  }
+
   // ---------------- paging (regions) ----------------
 
   /**
@@ -341,6 +363,10 @@ export class CityDoc {
       if (o.kind === 'road') for (const s of this.roadSecs.get(o.id) ?? []) this.cache.delete(s);
       this.index(o.id);
       this.collect(o.id, this.get(o.id));
+    }
+    if (this.patch.size) {
+      const at = new Set<Id>(); for (const o of add) if (o.kind === 'junction') for (const s of this.juncSecs.get(o.id) ?? []) if (this.patch.has(s)) at.add(s);
+      this.meet(at); for (const s of at) this.collect(s, this.get(s));
     }
     if (!this.pendingIds.size) return;
     const saved = !this.dirty;
@@ -401,6 +427,7 @@ export class CityDoc {
     this.meta = meta;
     this.undoStack.length = 0; this.redoStack.length = 0;
     this.reindex();
+    this.meet(patch.keys());
     for (const id of ids) this.collect(id, this.get(id));
     this.flush('load', 'Open map', true);
     this.savedVersion = this.version;

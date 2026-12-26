@@ -1,6 +1,6 @@
 # Road fix plan
 
-Final plan, 25 Dec 2026. The list of issues is closed. **Done: step 0. Next: step 1.** The steps come first, then the ten
+Final plan, 25 Dec 2026. The list of issues is closed. **Done: steps 0 to 4, release A. Next: step 5.** The steps come first, then the ten
 issues with their measurements. Counts are from the live roads after the divided-road fix (commit 5a531cb).
 
 ## The steps
@@ -10,10 +10,10 @@ issues with their measurements. Counts are from the live roads after the divided
 | 0 | Safe start: divided-road fix out, backup, one measuring command | - | tools |
 | 1 | Join roads still drawn as two directions | 1 | importer, trial bake |
 | 2 | Remove perimeter roads | 9 | city data |
-| 3 | Buildings are cut, not shrunk or removed | 8 | drawing code |
+| 3 | Buildings are cut, not shrunk or removed (overruled, goes out in 5) | 8 | drawing code |
 | | **Release A** (live 26 Dec 2026) | | |
 | 4 | One width and lane count per road | 6 | city data |
-| 5 | Small roads give way to buildings | 8 | city data |
+| 5 | All roads give way to buildings | 8 | city data, drawing code |
 | 6 | Lanes add up at flyovers and underpasses | 7 | city data, drawing code |
 | | **Release B** | | |
 | 7 | One-side junctions for small lanes | 3 | drawing code, editor |
@@ -25,11 +25,16 @@ issues with their measurements. Counts are from the live roads after the divided
 | | **Release D** | | |
 
 **Why this order.** Step 1 is the only one that rebuilds roads from the source map, so it goes before everything that edits
-the finished city: after step 2 it would bring perimeter roads back. Buildings are cut (3) before roads get wider (4), or
-wider roads would remove more of them. Small lanes are narrowed (5) after the standard widths are set, or 4 would undo it.
+the finished city: after step 2 it would bring perimeter roads back. Roads are fitted between the
+buildings (5) after the standard widths are set, or 4 would undo it.
 Lanes at splits (6) are counted from the uniform lanes of 4. Junctions (7) ask which road is bigger, so they need 4. Service
 roads (8) need the closed divider of 7. Slip lanes (9) name the roads they join, and 8 changes those. Swaying pairs (10) come
 last, because 1 and 8 turn many of them into one road.
+
+### The first rule (user, 26 Dec 2026): roads are variable, buildings are not
+A building is never cut, shrunk or removed for a road, whatever the road's class. Where they collide the road gives way: it
+narrows, moves, or passes under or over. What still collides goes on the list for step 11, with the building left whole. This
+goes over anything below that says otherwise.
 
 ### Rules for every step
 1. Trial on a copy (`BAKE_OUT`), both cities, one after the other for the same script.
@@ -77,6 +82,8 @@ last, because 1 and 8 turn many of them into one road.
 - Edits on a removed road in a saved map are listed to the person (now and then one goes to the next piece of the same road).
 
 ### Step 3. Buildings are cut, not shrunk or removed (done 26 Dec 2026)
+**Overruled by the first rule.** The cutting stays live only until the roads fit (steps 4 and 5), then it is taken out.
+
 - `src/build/roadcut.ts` takes the place of `resolveConflicts`: the strip on the road comes off along the road's real edge
   (not the 2 m raster), courtyards stay, what is left keeps its size. No building is shrunk as a whole any more.
 - A small road (service, residential, unclassified, living street, track, paths) whose middle gets over 2 m into a building, or
@@ -102,16 +109,37 @@ last, because 1 and 8 turn many of them into one road.
   rounded to a standard one, else the Pune table (issue 6). It changes only at a big junction and only for 500 m or more.
   Bridges, flyovers and underpasses keep the lanes, without footpaths.
 - Mumbai roads without a DP width (about 690 of 1,713 km) use the same table.
-- **Stop for the user:** the trial shows how many buildings the table's sizes would cut, per road type. Sizes are fixed after that.
+- **Buildings first:** the standard width is the most a road gets. Where buildings stand closer, the footpath goes first, then
+  the divider and lane width, then lanes. A tight stretch keeps one width along its length instead of changing at every house.
+- **Trial (26 Dec 2026, before the first rule):** jumps fell to 144 and 82 with the table's sizes; 134 and 79 with trunk 24 m,
+  primary 21 m and undivided tertiary 7.5 m, which also kept Pune's fault score level (593,661).
+- **Trial with buildings fixed (26 Dec 2026, slimmer sizes as the most a road gets):** buildings touched by main roads
+  2,147 to 777 (Pune) and 1,932 to 715 (Mumbai); jumps 2,984 to 577 and 3,128 to 639 (81 and 80 %); fault score 593,731 to
+  578,569 and 717,209 to 622,581. With roads first moved to the middle of the room between the walls (worked out, not built):
+  279 and 293 jumps (91 %), 62 pieces without room. About 150 and 192 km would move, half of it by under 1.5 m, a tenth by
+  over 3 to 4 m. So main roads are best moved before their width is set, not in step 5.
+- **Built and tried (26 Dec 2026):** `tools/roads/centre.ts`, run first (`roads:uniform -- <city> --centre`, then without). A road
+  moves only as far as it must, 4 m at most, leaning 1 in 25; bridges, halves, hand-fixed and signed off roads and roads under a
+  flyover stay. 3,713 and 3,834 junctions move, half by under 1.1 and 1.2 m. Buildings touched by main roads 233 and 392;
+  jumps 358 and 438 (88 and 86 %); fault score 583,700 and 634,467. Weak spot: Dange Chowk Road (Pune), for Fix mode.
 - **Public numbers:** the place pages, the road width map and the open data file are made from these roads. They must show DP
-  widths as such and never a standard size as if it were measured. Done in this step, before release B.
+  widths as such and never a standard size as if it were measured. Done: see below.
+- **In both cities (26 Dec 2026):** same files as the trial, to the byte. Part of `tools/bake-region.ts`, after the perimeter roads and
+  before hand fixes. A second run on top still changes a few pieces (363 in Pune), so run it once, on the roads before it. Backup:
+  `data/raw/backup/2026-12-26-before-step4`.
+- **What the pages go by:** `public/regions/<city>/today.json.gz` keeps the widths and lanes each piece had before (the estimate for
+  today). `tools/places/region.ts` reads it, so page numbers, the FSI map and the DP report's widening warnings stay as they are
+  live. Later steps that join or split roads must carry it along. The viewer's card says "Width on the map", not "today", for these.
+- **Saved maps:** a road reshaped in one goes along with a junction that moved (`meet` in `src/doc/doc.ts`, in `npm test`).
+- **Short of the goal:** 88 and 86 % fewer jumps, not 90. In Mumbai Senapati Bapat Marg still changes (18 to 30 m) as its DP width does.
 - **Done when:** jumps of over 1 m on main roads fall by 90 % (2,984 and 3,128 today), and Senapati Bapat Marg has one width
   between big junctions in both cities.
 
-### Step 5. Small roads give way to buildings
-- Residential streets and lanes that touch a building narrow (3 m at least) or move off by up to 2 m, then step 3 cuts what is
-  left. This is the one exception to one width per road; main roads keep theirs.
-- **Done when:** buildings touched by a small road are down by 70 % (most are touched by less than 2 m).
+### Step 5. All roads give way to buildings
+- Any road that touches a building narrows (a lane to 3 m at least) or moves off. Main roads too: what step 4 could not fit is
+  moved here. A lane whose middle runs through a building passes under it.
+- Then the cutting of step 3 is taken out of the drawing code (`clearOfRoads`), and `roads:buildings` counts collisions instead.
+- **Done when:** no building is cut, shrunk or removed in either city, and every collision left is on the list for step 11.
 
 ### Step 6. Lanes add up at flyovers and underpasses
 - Data: for each direction, lanes before = lanes on the flyover + lanes on the ground, at least 1 a side on the ground. Too few
@@ -232,7 +260,7 @@ Roads 25 m or more apart that may be one (about 30 km a city), lining up the oth
   2. Still touching: only the touched strip is cut off the building. Never shrunk, never removed for that.
   3. A lane through a building (a gate, porch or arch) passes under it: the building stays.
   4. Perimeter roads are removed: see 9.
-  5. Main roads win over buildings only by the touched strip; named buildings are never removed.
+  5. ~~Main roads win over buildings only by the touched strip.~~ Overruled: no road wins over a building (the first rule).
 - **Matters for 6:** wider roads would remove more buildings, so 1-3 go in before the widths.
 
 ### 9. Perimeter roads: remove them

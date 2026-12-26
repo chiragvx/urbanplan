@@ -355,7 +355,7 @@ function SectionSource(p: { id: Id }) {
   return (
     <>
       <Section title="Source & accuracy">
-        <Row label="Width from"><span>{({ dp: 'Development Plan sheet', osm: 'OpenStreetMap tags / defaults', user: 'Edited by hand', default: 'Default', survey: 'Survey', import: 'Import' } as Record<string, string>)[s.widthSrc ?? 'default']}</span></Row>
+        <Row label="Width from"><span>{({ dp: 'Development Plan sheet', osm: 'OpenStreetMap tags / defaults', user: 'Edited by hand', default: 'Standard for the road type', survey: 'Survey', import: 'Import' } as Record<string, string>)[s.widthSrc ?? 'default']}</span></Row>
         {s.reserve ? <Row label="DP reserve"><span>{s.reserve} m</span></Row> : null}
         {s.wayIds.length > 0 && <Row label="OSM ways"><span class="links">{s.wayIds.slice(0, 4).map((w) => <a key={w} href={`https://www.openstreetmap.org/way/${w}`} target="_blank" rel="noreferrer">{w}</a>)}{s.wayIds.length > 4 ? ` +${s.wayIds.length - 4}` : ''}</span></Row>}
         <Toggle label="Verified on the ground / imagery" checked={!!s.verified} disabled={ro} onChange={(v) => ui.E.edit(v ? 'Verified' : 'Unverified', () => d.set(p.id, 'verified', v))} />

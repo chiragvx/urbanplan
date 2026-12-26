@@ -534,5 +534,22 @@ check(!!doc.get(s0.id) && C.mesher.segs.has(`${s0.id}~0`), 'undo delete restores
   const cut = OPS.cutPieces(pieces, 150, 450);
   check(Math.abs(OPS.piecesLength(cut) - 300) < 0.5 && Math.abs(cut[0][0] - (x0 + 150)) < 0.5, 'cutPieces: the part between two arc lengths');
 }
+// a saved map from before the base moved a junction (tools/roads/centre.ts): its reshaped road still meets the junction
+{
+  const B = () => buildBase(net, tile, util), was = new CityDoc(B(), newMeta('kp', '', '')), s = was.all('section').find((q) => q.a !== q.b && q.path.length > 2)!;
+  was.transact('t', () => was.set(s.id, 'path', s.path.map((p, i) => (i === 1 ? { ...p, x: p.x + 2 } : p))));
+  const file = serialize(was), now = B(), j = now.get(s.a) as { x: number; z: number }; now.set(s.a, { ...j, x: j.x + 3, z: j.z - 1 } as never);
+  const at = (d: CityDoc) => { const q = d.get<'section'>(s.id)!, c = d.get<'junction'>(s.a)!; return Math.hypot(q.path[0].x - c.x, q.path[0].z - c.z); };
+  const opened = new CityDoc(now, newMeta('kp', '', '')); openMap(opened, parse(file));
+  check(at(opened) < 0.01 && Math.abs(opened.get<'section'>(s.id)!.path[1].x - s.path[1].x - 2) < 0.01, 'a saved road goes along with its junction, its own bend kept');
+  // … also when that part of the city comes in later
+  const late = B(), J2 = now.get(s.a)!, S2 = late.get(s.id)!; late.delete(s.a); late.delete(s.id);
+  const d2 = new CityDoc(late, newMeta('kp', '', '')); d2.load(new Map(Object.entries(parse(file).objects)), newMeta('kp', '', '')); d2.page([S2, J2], []);
+  check(at(d2) < 0.01, 'and when its piece of the city loads later');
+  // … but a junction the user moved stays where they put it
+  const own = new CityDoc(B(), newMeta('kp', '', '')), p0 = s.path[0]; own.transact('t', () => { own.set(s.a, 'x', p0.x + 2); own.set(s.id, 'path', s.path.map((p, i) => (i ? p : { ...p, x: p.x + 2 }))); });
+  const o2 = new CityDoc(now, newMeta('kp', '', '')); openMap(o2, parse(serialize(own)));
+  check(Math.abs(o2.get<'section'>(s.id)!.path[0].x - p0.x - 2) < 0.05, 'a junction moved by the user stays theirs');
+}
 console.log(ok ? '\nALL OK' : '\nFAILURES');
 process.exit(ok ? 0 : 1);

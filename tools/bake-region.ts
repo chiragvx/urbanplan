@@ -768,7 +768,7 @@ fs.writeFileSync(path.join(outDir, 'region.json'), JSON.stringify({
   fs.writeFileSync(f, JSON.stringify(ix, null, 1));
 }
 // fewer bend points on the roads (tools/roads/thin.ts), before what stands beside them is placed
-const step = (name: string, file: string) => { const js = path.join('tools', 'dev', name + '.mjs'); execFileSync(process.execPath, [path.join('node_modules', 'esbuild', 'bin', 'esbuild'), file, '--bundle', '--platform=node', '--format=esm', '--outfile=' + js, '--log-level=warning'], { stdio: 'inherit' }); execFileSync(process.execPath, ['--max-old-space-size=6000', js, R.id], { stdio: 'inherit' }); };
+const step = (name: string, file: string, ...more: string[]) => { const js = path.join('tools', 'dev', name + '.mjs'); execFileSync(process.execPath, [path.join('node_modules', 'esbuild', 'bin', 'esbuild'), file, '--bundle', '--platform=node', '--format=esm', '--outfile=' + js, '--log-level=warning'], { stdio: 'inherit' }); execFileSync(process.execPath, ['--max-old-space-size=6000', js, R.id, ...more], { stdio: 'inherit' }); };
 step('thin', path.join('tools', 'roads', 'thin.ts'));
 // metro and railway stations, their lines, and the buildings that stood in for them (tools/rail; the railway's look up the metro's)
 if (fs.existsSync(path.join('data', 'raw', 'rail', 'osm.json'))) {
@@ -786,6 +786,10 @@ step('underpass', path.join('tools', 'roads', 'underpass.ts'));
 step('ramps', path.join('tools', 'roads', 'ramps.ts'));
 // lanes that only go round a building, out again (data/removed)
 step('perimeter', path.join('tools', 'roads', 'perimeter.ts'));
+// main roads moved to where they fit between the buildings, then one width and lane count for each road
+step('uniform', path.join('tools', 'roads', 'uniform.ts'), '--centre');
+fs.rmSync(path.join(outDir, 'today.json.gz'), { force: true });
+step('uniform', path.join('tools', 'roads', 'uniform.ts'));
 // what was put right by hand goes back in, over everything a script made (tools/roads/fixes.ts)
 step('fixes', path.join('tools', 'roads', 'fixes-cli.ts'));
 log('done');

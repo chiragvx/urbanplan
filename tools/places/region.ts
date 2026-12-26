@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { parsePiece, type Piece, type RegionManifest } from '../../src/data/region';
 import { samplePath } from '../../src/doc/ops';
-import type { JunctionObj, SectionObj } from '../../src/doc/types';
+import type { JunctionObj, Part, SectionObj } from '../../src/doc/types';
+import { fixedIds } from '../roads/fixes';
 
 export interface Region {
   id: string;
@@ -21,6 +22,9 @@ export function openRegion(id: string): Region {
   const M = JSON.parse(fs.readFileSync(dir + 'region.json', 'utf8'));
   const F = M.frame, have = new Set((M.pieces as number[][]).map(([i, j]) => `${i}_${j}`));
   const cache = new Map<string, Piece | null>();
+  // main roads are drawn one width all along (tools/roads/uniform.ts); the pages go by what was worked out for each piece
+  const est: Record<string, Part[]> = fs.existsSync(dir + 'today.json.gz') ? JSON.parse(zlib.gunzipSync(fs.readFileSync(dir + 'today.json.gz')).toString()) : {};
+  for (const i of fixedIds(id)) delete est[i];
   return {
     id, dir, M,
     xz: (lat, lon) => [(lon - F.lon0) * F.kx, -(lat - F.lat0) * F.kz],
@@ -32,7 +36,9 @@ export function openRegion(id: string): Region {
         else {
           const json = zlib.gunzipSync(fs.readFileSync(`${dir}p/${k}.json.gz`)).toString();
           const b = zlib.gunzipSync(fs.readFileSync(`${dir}p/${k}.bin.gz`));
-          cache.set(k, parsePiece({ json, bin: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer }, i, j));
+          const p = parsePiece({ json, bin: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer }, i, j);
+          if (p) for (const o of p.objs) if (o.kind === 'section' && est[o.id]) (o as SectionObj).parts = est[o.id];
+          cache.set(k, p);
         }
         // keep memory flat over a city's worth of places: the last few pieces only
         if (cache.size > 12) cache.delete(cache.keys().next().value!);

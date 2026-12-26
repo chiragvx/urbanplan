@@ -129,14 +129,18 @@ export function factsOf(p: Place): Facts | null {
     const s = all.find((x) => x.id === p.section) ?? all.reduce((a, b) => (near(b.id) < near(a.id) ? b : a));
     const w = totalWidth(s.parts), W = all.map((x) => totalWidth(x.parts)), lo = Math.min(...W), hi = Math.max(...W);
     const cls = CLASS_LABEL[s.cls] ?? 'Road', measured = s.widthSrc === 'user' || s.widthSrc === 'survey';
-    const facts: Fact[] = [{ label: 'Width today', value: `${measured ? '' : 'About '}${m(w)}`, note: hi - lo > 1 ? `${m(lo)} to ${m(hi)} along this road` : undefined }];
-    facts.push({ label: 'Width in the DP', value: s.reserve ? m(s.reserve) : pune ? 'Not traced here' : 'Not available for Mumbai', note: s.reserve && s.reserve > w + 0.5 ? `${m(s.reserve - w)} wider than today` : undefined });
+    const drawn = !!app.region && !doc.patch.has(s.id) && (s.widthSrc === 'default' || s.widthSrc === 'dp') && ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(s.cls);
+    // (main roads are drawn one width all along, tools/roads/uniform.ts: that isn't how wide they are today)
+    const facts: Fact[] = [{ label: drawn ? 'Width on the map' : 'Width today', value: `${measured ? '' : 'About '}${m(w)}`, note: hi - lo > 1 ? `${m(lo)} to ${m(hi)} along this road` : undefined }];
+    // (Mumbai's `reserve` is measured across the city's outlines of the roads there are, not a planned width)
+    if (!pune && s.reserve) facts.push({ label: 'Road space today', value: `About ${m(s.reserve)}`, note: 'from the city’s outlines of its roads' });
+    else facts.push({ label: 'Width in the DP', value: s.reserve ? m(s.reserve) : pune ? 'Not traced here' : 'Not available for Mumbai', note: s.reserve && !drawn && s.reserve > w + 0.5 ? `${m(s.reserve - w)} wider than today` : undefined });
     const lanes = describe(s.parts).split(' · ').slice(0, -1).join(', ');
     if (lanes) facts.push({ label: 'Lanes', value: lanes });
     return {
       what: /road|street|highway|expressway/i.test(cls) ? cls : `${cls} road`, title: road?.name || s.name || p.name || 'Road with no name', facts, act: 'road',
       // (where the DP width is known the map lays the road out to it, as far as the buildings leave room: src/net/importer.ts)
-      note: measured ? undefined : s.widthSrc === 'dp' ? 'Today’s width is worked out from the DP width and the space between buildings, not measured.' : 'Today’s width is worked out from the road’s type and lanes, not measured.',
+      note: measured ? undefined : drawn ? (s.widthSrc === 'dp' ? `Drawn at a standard width close to ${pune ? 'its DP width' : 'the city’s outline of it'}, or less where buildings stand closer. Not its measured width today.` : 'Drawn at the standard width for this type of road, or less where buildings stand closer. Not its measured width today.') : s.widthSrc === 'dp' ? 'Today’s width is worked out from the DP width and the space between buildings, not measured.' : 'Today’s width is worked out from the road’s type and lanes, not measured.',
     };
   }
   if (p.kind === 'building') {

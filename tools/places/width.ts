@@ -29,14 +29,16 @@ export function findBorrowed(list: { s: SectionObj; pts: number[] }[]): number {
   }
   for (const { s, pts: P } of list) {
     if (!s.reserve || P.length < 4) continue;
-    const m = Math.min(P.length - 4, (P.length >> 2) * 2), x = (P[m] + P[m + 2]) / 2, z = (P[m + 1] + P[m + 3]) / 2, dx = P[m + 2] - P[m], dz = P[m + 3] - P[m + 1], l = Math.hypot(dx, dz) || 1;
+    search: for (const f of [0.5, 0.25, 0.75]) {
+    const m = Math.min(P.length - 4, Math.floor((P.length / 2) * f) * 2), x = (P[m] + P[m + 2]) / 2, z = (P[m + 1] + P[m + 3]) / 2, dx = P[m + 2] - P[m], dz = P[m + 3] - P[m + 1], l = Math.hypot(dx, dz) || 1;
     const cx = Math.floor(x / C), cz = Math.floor(z / C);
-    search: for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of cells.get(`${cx + i},${cz + j}`) ?? []) {
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of cells.get(`${cx + i},${cz + j}`) ?? []) {
       if (o.s.name === s.name || rank(o.s) >= rank(s)) continue;
       const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez; if (!L2) continue;
       if (Math.abs(ex * dx + ez * dz) < 0.94 * l * Math.sqrt(L2)) continue;
       const t = Math.max(0, Math.min(1, ((x - o.ax) * ex + (z - o.az) * ez) / L2));
       if (Math.hypot(o.ax + ex * t - x, o.az + ez * t - z) < s.reserve / 2) { borrowed.add(s.id); break search; }
+    }
     }
   }
   // (a road that runs along a bigger one for a third of its measured length or more: all of it, for the bigger road may be
@@ -50,6 +52,7 @@ export function findBorrowed(list: { s: SectionObj; pts: number[] }[]): number {
   for (const e of by.values()) if (e.of >= e.all / 3) for (const id of e.ids) borrowed.add(id);
   return borrowed.size;
 }
+export const isBorrowed = (s: SectionObj) => borrowed.has(s.id);
 /** its width was measured across the city's outlines, and is its own */
 export const isMeasured = (s: SectionObj, city: City) => city === 'mumbai' && !!s.reserve && !borrowed.has(s.id);
 /** the width today of the whole road at this piece: measured across the city's outlines in Mumbai, else as drawn */
