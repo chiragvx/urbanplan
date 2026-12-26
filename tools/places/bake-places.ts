@@ -11,11 +11,17 @@ import { Resvg } from '@resvg/resvg-js';
 import { areaAround, lengthInside, lineDist, openRegion, ringArea, type Area, type Region, type Sec } from './region';
 import { MUMBAI, PUNE, type PlaceConfig } from './places.config';
 import { carriageWidth, DP_WIDTHS, hasMedian, isOneway, laneCount, totalWidth } from '../../src/doc/xsection';
+import { findBorrowed, isMeasured, typical } from './width';
 import { CLASS_LABEL, CLASS_RANK, type SectionObj } from '../../src/doc/types';
 import type { PlaceData, RoadFact, Idea } from '../../src/site/places/facts';
 
 const OUT_JSON = 'src/site/places/generated/places.json';
 const only = new Set(process.argv.slice(2));
+/**
+ * The width the Development Plan gives a road. Only in Pune: a Mumbai road's `reserve` is its width today, measured across
+ * the city's outlines of existing roads (tools/dp34/measure.py), so it is never worded as a planned one.
+ */
+const planned = (s: SectionObj, city: 'pune' | 'mumbai') => (city === 'pune' ? s.reserve : undefined);
 const r1 = (v: number) => Math.round(v * 10) / 10;
 const rank = (s: SectionObj) => CLASS_RANK[s.cls] ?? 6;
 /** on a bridge / flyover deck */
@@ -75,33 +81,15 @@ class EdgeGrid {
 
 const inR = (A: Area, x: number, z: number) => Math.hypot(x - A.x, z - A.z) <= A.r;
 
-/**
- * Mapped one-way: a pair of carriageways (one-way both ways, side by side; the widths are each one's) or a one-way
- * street — by the directions its one-way sections run in, against the longest one's. Undefined: two-way.
- */
-function onewayOf(base: (readonly [Sec, number])[]): 'pair' | 'single' | undefined {
-  const one = base.filter(([q]) => isOneway(q.s.parts));
-  const tot = base.reduce((a, [, L]) => a + L, 0), L1 = one.reduce((a, [, L]) => a + L, 0);
-  if (L1 <= tot / 2) return undefined;
-  const dir = (P: number[]) => { const dx = P[P.length - 2] - P[0], dz = P[P.length - 1] - P[1], l = Math.hypot(dx, dz) || 1; return [dx / l, dz / l]; };
-  const ref = dir([...one].sort((p, q) => q[1] - p[1])[0][0].pts);
-  let fwd = 0, bwd = 0;
-  for (const [q, L] of one) { const d = dir(q.pts); if (d[0] * ref[0] + d[1] * ref[1] >= 0) fwd += L; else bwd += L; }
-  return Math.min(fwd, bwd) >= 0.3 * (fwd + bwd) ? 'pair' : 'single';
-}
-
-function roadFacts(A: Area, list: Sec[], grid: EdgeGrid, label?: string): RoadFact | null {
+function roadFacts(A: Area, list: Sec[], grid: EdgeGrid, city: 'pune' | 'mumbai', label?: string): RoadFact | null {
   const lens = list.map((q) => lengthInside(q.pts, A.x, A.z, A.r));
   const len = lens.reduce((a, b) => a + b, 0);
   if (len < 60) return null;
   const ground = list.map((q, k) => [q, lens[k]] as const).filter(([q, L]) => L > 0 && !offGround(q.s) && !q.s.tunnel);
-  const base = ground.length ? ground : list.map((q, k) => [q, lens[k]] as const).filter(([, L]) => L > 0);
-  const ws = base.map(([q, L]) => [totalWidth(q.s.parts), L] as [number, number]);
-  const w = wmedian(ws);
-  const lanesBy = new Map<number, number>();
-  for (const [q, L] of base) { const n = laneCount(q.s.parts).all; lanesBy.set(n, (lanesBy.get(n) ?? 0) + L); }
-  const lanes = [...lanesBy].sort((p, q) => q[1] - p[1])[0][0];
-  const dpList = base.filter(([q]) => q.s.reserve);
+  // (a flyover's or freeway's width isn't that of the few metres of it at ground level)
+  const base = ground.reduce((a, [, L]) => a + L, 0) >= len / 2 ? ground : list.map((q, k) => [q, lens[k]] as const).filter(([, L]) => L > 0);
+  const T = typical(base.map(([q, L]) => ({ s: q.s, pts: q.pts, len: L })), city), w = T.w, lanes = T.lanes;
+  const dpList = base.filter(([q]) => planned(q.s, city));
   const dpLen = dpList.reduce((a, [, L]) => a + L, 0);
   const dp = dpLen ? wmedian(dpList.map(([q, L]) => [q.s.reserve!, L])) : undefined;
   const clsBy = new Map<string, number>();
@@ -148,17 +136,17 @@ function roadFacts(A: Area, list: Sec[], grid: EdgeGrid, label?: string): RoadFa
   const baseLen = base.reduce((a, [, L]) => a + L, 0);
   return {
     name: list[0].s.name, ...(label ? { label } : {}), cls: CLASS_LABEL[cls] ?? cls, len: Math.round(len),
-    w: r1(w), wMin: r1(Math.min(...ws.map((q) => q[0]))), wMax: r1(Math.max(...ws.map((q) => q[0]))),
-    cw: r1(wmedian(base.map(([q, L]) => [carriageWidth(q.s.parts), L]))), lanes,
+    w: r1(w), wMin: r1(T.min), wMax: r1(T.max), ...(T.whole ? { whole: true as const } : {}),
+    cw: r1(wmedian(base.map(([q, L]) => [carriageWidth(q.s.parts), L]))), ...(lanes ? { lanes } : {}),
     divided: base.filter(([q]) => hasMedian(q.s.parts)).reduce((a, [, L]) => a + L, 0) > baseLen / 2,
-    ...(onewayOf(base) ? { oneway: onewayOf(base)! } : {}),
+    ...(T.oneway ? { oneway: T.oneway } : {}),
     ...(dp ? { dp, dpShare: r1(dpLen / baseLen) } : {}),
     ...(gapShare >= 0.4 && gaps.length >= 8 ? { gap: r1(gaps[gaps.length >> 1]), gapShare: r1(gapShare) } : {}),
     ...(inDp !== undefined ? { inDp } : {}),
     ...(deck >= 30 ? { elevated: Math.round(deck) } : {}),
     ...(metro >= 30 ? { metro: Math.round(metro) } : {}),
     // where it narrows: length well under its typical width
-    narrow: Math.round(base.filter(([q]) => totalWidth(q.s.parts) < 0.75 * w).reduce((a, [, L]) => a + L, 0)),
+    narrow: Math.round(T.narrow),
   };
 }
 
@@ -192,9 +180,10 @@ function knot(A: Area, J: ReturnType<typeof mainJunctions>): { n: number; span: 
 function placeFacts(R: Region, city: 'pune' | 'mumbai', cfg: PlaceConfig, dpTiles: { x0: number; z0: number; size: number }[]): { data: PlaceData; A: Area; featured: Set<string> } {
   const [x, z] = R.xz(cfg.lat, cfg.lon);
   const A = areaAround(R, x, z, cfg.r);
+  if (city === 'mumbai') findBorrowed(A.sections);
   const grid = new EdgeGrid(A);
   // ---- the area ----
-  let roadKm = 0, mainKm = 0, offKm = 0, underKm = 0, dpKm = 0;
+  let roadKm = 0, mainKm = 0, offKm = 0, underKm = 0, dpKm = 0, cityKm = 0;
   const named = new Map<string, number>();
   for (const q of A.sections) {
     const L = lengthInside(q.pts, x, z, cfg.r);
@@ -202,7 +191,7 @@ function placeFacts(R: Region, city: 'pune' | 'mumbai', cfg: PlaceConfig, dpTile
     roadKm += L;
     if (rank(q.s) <= 4) mainKm += L;
     if (q.s.tunnel) underKm += L; else if (onDeck(q.s)) offKm += L;
-    if (q.s.reserve) dpKm += L;
+    if (planned(q.s, city)) dpKm += L; else if (isMeasured(q.s, city)) cityKm += L;
     if (q.s.name) named.set(q.s.name, (named.get(q.s.name) ?? 0) + L);
   }
   const inside = A.junctions.filter((j) => inR(A, j.x, j.z));
@@ -216,14 +205,14 @@ function placeFacts(R: Region, city: 'pune' | 'mumbai', cfg: PlaceConfig, dpTile
   const roads: RoadFact[] = [];
   const want = (cfg.roads ?? []).map((q) => (typeof q === 'string' ? { osm: q, label: undefined } : q));
   for (const { osm, label } of want) {
-    const f = byName.has(osm) ? roadFacts(A, byName.get(osm)!, grid, label) : null;
+    const f = byName.has(osm) ? roadFacts(A, byName.get(osm)!, grid, city, label) : null;
     if (f) roads.push(f); else console.warn(`  ! ${cfg.slug}: “${osm}” not found within ${cfg.r} m`);
   }
   // (main roads only: mostly a main-road class, 6 m or more, and a real name rather than "Service Road")
   const generic = /^(service r(oa)?d|lane\b|road no|unnamed)/i;
   const mainNames = [...named].filter(([n, L]) => L >= 150 && !generic.test(n) && !roads.some((f) => f.name === n)
     && byName.get(n)!.filter((q) => rank(q.s) <= 4 && !offGround(q.s)).reduce((a, q) => a + lengthInside(q.pts, x, z, cfg.r), 0) >= L / 2).sort((p, q) => q[1] - p[1]);
-  for (const [n] of mainNames) { if (roads.length >= 4) break; const f = roadFacts(A, byName.get(n)!, grid); if (f && f.w >= 6) roads.push(f); }
+  for (const [n] of mainNames) { if (roads.length >= 4) break; const f = roadFacts(A, byName.get(n)!, grid, city); if (f && f.w >= 6) roads.push(f); }
   // ---- DP ----
   const traced = dpKm >= 100;
   const sheets = dpTiles.some((t) => x >= t.x0 && x < t.x0 + t.size && z >= t.z0 && z < t.z0 + t.size);
@@ -278,6 +267,7 @@ function placeFacts(R: Region, city: 'pune' | 'mumbai', cfg: PlaceConfig, dpTile
     },
     dp: city === 'mumbai' ? 'none' : traced ? 'traced' : sheets ? 'sheets' : 'none',
     ...(traced ? { dpKm: r1(dpKm / 1000), dpBuildings } : {}),
+    ...(cityKm ? { cityKm: r1(cityKm / 1000) } : {}),
     roads, ideas: ideas.slice(0, 3), nearby: [],
     map: `places/${city}/${cfg.slug}.svg`, image: `places/${city}/${cfg.slug}.jpg`,
   };
@@ -330,14 +320,14 @@ function offset(P: number[], o: number): number[] {
 }
 
 /** The map, simplified harder (`level` 0, 1, 2…) until it's small enough. */
-function mapSvgUnder(A: Area, featured: Set<string>, max = 58 * 1024): { inner: string; svg: string } {
+function mapSvgUnder(A: Area, featured: Set<string>, plan: boolean, max = 58 * 1024): { inner: string; svg: string } {
   for (let level = 0; ; level++) {
-    const m = mapSvg(A, featured, level);
+    const m = mapSvg(A, featured, plan, level);
     if (m.svg.length <= max || level >= 4) return m;
   }
 }
 
-function mapSvg(A: Area, featured: Set<string>, level = 0): { inner: string; svg: string } {
+function mapSvg(A: Area, featured: Set<string>, plan: boolean, level = 0): { inner: string; svg: string } {
   const S = 2.2 * A.r, k = VB / S, x0 = A.x - S / 2, z0 = A.z - S / 2;
   const T = (P: ArrayLike<number>) => { const o: number[] = []; for (let i = 0; i < P.length; i += 2) o.push((P[i] - x0) * k, (P[i + 1] - z0) * k); return o; };
   const inBox = (P: number[], m = 30) => { for (let i = 0; i < P.length; i += 2) if (P[i] > -m && P[i] < VB + m && P[i + 1] > -m && P[i + 1] < VB + m) return true; return false; };
@@ -361,7 +351,7 @@ function mapSvg(A: Area, featured: Set<string>, level = 0): { inner: string; svg
     const w = Math.max(1.2, Math.round(totalWidth(s.parts) * k * 2) / 2);
     const lvl = onDeck(s) ? 'b' : 'g', f = featured.has(s.name) ? 'f' : rank(s) <= 4 ? 'm' : 'n';
     add(`${lvl}|${f}|${w}`, d);
-    if (s.reserve && !onDeck(s)) { const h = (s.reserve / 2) * k; dpd += pathD(simplify(offset(P, h), 0.6)) + pathD(simplify(offset(P, -h), 0.6)); }
+    if (plan && s.reserve && !onDeck(s)) { const h = (s.reserve / 2) * k; dpd += pathD(simplify(offset(P, h), 0.6)) + pathD(simplify(offset(P, -h), 0.6)); }
   }
   const FILL: Record<string, string> = { f: '#0a0a0a', m: '#ffffff', n: '#ffffff' }, CASE: Record<string, string> = { f: '#0a0a0a', m: '#a3a3a3', n: '#c9c9c9' };
   let roads = '';
@@ -443,7 +433,7 @@ function main() {
       if (only.size && !only.has(cfg.slug)) { const p = prev.find((q) => q.city === city && q.slug === cfg.slug); if (p) out.push(p); continue; }
       const t = Date.now();
       const { data, A, featured } = placeFacts(R, city, cfg, dpTiles);
-      const { inner, svg } = mapSvgUnder(A, featured);
+      const { inner, svg } = mapSvgUnder(A, featured, city === 'pune');
       fs.writeFileSync(`public/${data.map}`, svg);
       const png = new Resvg(shareSvg(data, inner), { fitTo: { mode: 'width', value: 1200 }, font: { loadSystemFonts: true, defaultFontFamily: 'Segoe UI' } }).render().asPng();
       const pp = path.join(tmp, `${cfg.slug}.png`);

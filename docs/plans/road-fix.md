@@ -11,7 +11,7 @@ issues with their measurements. Counts are from the live roads after the divided
 | 1 | Join roads still drawn as two directions | 1 | importer, trial bake |
 | 2 | Remove perimeter roads | 9 | city data |
 | 3 | Buildings are cut, not shrunk or removed | 8 | drawing code |
-| | **Release A** | | |
+| | **Release A** (live 26 Dec 2026) | | |
 | 4 | One width and lane count per road | 6 | city data |
 | 5 | Small roads give way to buildings | 8 | city data |
 | 6 | Lanes add up at flyovers and underpasses | 7 | city data, drawing code |
@@ -89,6 +89,13 @@ last, because 1 and 8 turn many of them into one road.
 - **Loading:** the building step takes 0.1 to 0.2 s longer for a map area, about 3 to 4 % of a load (timed headless; page loads
   vary by 15 % from one to the next, too much to show it). Building meshes are now made in one go, which paid for part of it.
 - `tools/dev/test-roadcut.ts` is in `npm test`.
+
+### Release A. The site rebuilt from the new roads (26 Dec 2026)
+
+- `npm run bake:pages` does it all, in order: counts and dates (`bake:stamp`), search, place pages, city maps, DP report.
+- A road's width on the pages (`tools/places/width.ts`) is never that of one half of it. In Mumbai it is the whole road's width today, measured across the city's own outlines, where a quarter or more of the road was measured. A road along a bigger one doesn't take the bigger one's width (379 pieces).
+- Mumbai's pages say these are today's widths, not the plan's proposals, and credit MCGM. Its open-data file stays the older one made from OpenStreetMap alone, until the licence of the city's outlines is settled.
+- **For step 4:** Mumbai draws many roads far narrower than measured (Marine Drive 7.5 m halves of a 40 m road). The service road along the Western Express Highway at Kandivali ("Asha Nagar Road" on the map) is drawn 30.5 m wide, half of the highway's own width: the pieces found by `findBorrowed` must not take the measured width there either.
 
 ### Step 4. One width and lane count per road
 - New `tools/roads/uniform.ts`. A road = pieces of one name and class that follow on. Width: set by hand, else its usual DP width

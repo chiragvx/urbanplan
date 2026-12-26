@@ -30,7 +30,7 @@ export const roadName = (f: { name: string; label?: string }) => f.label ?? f.na
 function describe(d: PlaceData): string {
   const main = d.roads[0];
   const width = !main ? '' : main.dp && d.dp === 'traced'
-    ? `${roadName(main) === d.name ? '' : roadName(main) + ' '}${main.w} m wide in the map, ${main.dp} m in the Development Plan. `
+    ? `${roadName(main) === d.name ? '' : roadName(main) + ' '}${main.w} m wide in the map${main.oneway === 'pair' ? ' each way' : main.oneway ? ' (one-way)' : ''}, ${main.dp} m in the Development Plan. `
     : `${roadName(main) === d.name ? '' : roadName(main) + ' '}about ${main.w} m wide${main.oneway === 'pair' ? ' each way' : main.oneway ? ', one-way' : ''}. `;
   return `${d.name}, ${CITY_LABEL[d.city]}: ${width}${d.area.roadKm} km of road, ${d.area.mainJunctions} main-road junctions and ${d.area.buildings.toLocaleString('en-IN')} buildings within ${d.r} m. Widths, ${d.dp === 'traced' ? 'the DP plan' : 'junctions'} and what-ifs, from open data.`;
 }

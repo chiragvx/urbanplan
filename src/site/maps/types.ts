@@ -14,7 +14,7 @@ export interface MapRoad {
   km: number;
   /** typical width in the model, kerb to kerb with footpaths (m), and the carriageway alone */
   w: number; cw: number;
-  lanes: number;
+  lanes?: number;
   /** mapped as one-way (most often one carriageway of a divided road): the width is that carriageway's */
   oneway: boolean;
   /** a point on it (lat, lon), and the nearest place page (slug) within 2.5 km */
@@ -53,7 +53,10 @@ export interface CityMapData {
     widths: { w: number; km: number }[];
     bbox: [number, number, number, number];
   };
-  download: { file: string; features: number; bytes: number; gzBytes: number };
+  /** (its own day: Mumbai's stays as it was before its roads took the city's outlines, tools/maps/bake-maps.ts) */
+  download: { file: string; features: number; bytes: number; gzBytes: number; baked: string };
+  /** Mumbai: main road whose width today was measured across the city's own outlines of its roads (km) */
+  cityKm?: number;
   /** the FSI map: main roads by the FSI a plot on them gets */
   fsi: FsiMapData;
 }

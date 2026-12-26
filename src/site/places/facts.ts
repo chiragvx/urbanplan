@@ -14,10 +14,12 @@ export interface RoadFact {
   /** width in the map, kerb to kerb with footpaths: typical (length-weighted median), narrowest, widest */
   w: number; wMin: number; wMax: number;
   /** carriageway (without footpaths) and traffic lanes, typical */
-  cw: number; lanes: number;
+  cw: number; lanes?: number;
   divided: boolean;
   /** mapped one-way: as a pair of carriageways (the widths are each one's), or a one-way street */
   oneway?: 'pair' | 'single';
+  /** Mumbai: `w` is the whole road's width today, edge to edge, measured across the city's outlines of it */
+  whole?: true;
   /** Development Plan width (traced from the sheets) and the share of the length it covers */
   dp?: number; dpShare?: number;
   /** building footprint to building footprint across the road (median), and the share of the length built on both sides */
@@ -64,6 +66,8 @@ export interface PlaceData {
   dp: 'traced' | 'sheets' | 'none';
   dpKm?: number;
   dpBuildings?: number;
+  /** Mumbai: road whose width today was measured across the city's own outlines of its roads (km) */
+  cityKm?: number;
   roads: RoadFact[];
   ideas: Idea[];
   nearby: { slug: string; km: number }[];

@@ -89,6 +89,7 @@ const Sources = ({ city, dp }: { city: City; dp?: boolean }) => (
     <ul class="small">
       <li>Roads and building footprints: © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a> (ODbL), baked into {SITE_NAME}’s base map of {CITY_LABEL[city]} on {date(MAPS[city].baked)}. Not every building is mapped.</li>
       <li>Widths and lanes are {SITE_NAME}’s model of each road from those data (lane counts, road class), not a measured survey.</li>
+      {MAPS[city].cityKm ? <li>Today’s width of {km(MAPS[city].cityKm!)} of Mumbai’s main roads, and where they run: measured by {SITE_NAME} from the existing-road outlines of the Development Plan 2034 maps, © Municipal Corporation of Greater Mumbai.</li> : null}
       {dp && <li>Development Plan: the Pune Municipal Corporation’s sanctioned DP sheets, scanned, registered to the map to about 2–3 m and, where stated, traced by {SITE_NAME}.</li>}
       <li>Ground heights: Copernicus DEM GLO-30 © DLR / Airbus.</li>
       <li><b>A survey aid, not an official DP remark</b>, zone certificate or engineering advice. For the legal position of a road or plot, ask the {city === 'pune' ? 'Pune Municipal Corporation' : 'Municipal Corporation of Greater Mumbai'}.</li>
@@ -130,7 +131,7 @@ export function MapPage({ city }: { city: City }) {
                 ['… main roads', km(M.mainKm)],
                 ...(M.deckKm ? [['… on flyovers and bridges', km(M.deckKm)] as [string, string]] : []),
                 ['Buildings', n(M.counts.buildings)],
-                ['Development Plan', city === 'pune' ? 'Old PMC, 21 sheets' : 'Not in ' + SITE_NAME + ' yet'],
+                ['Development Plan', city === 'pune' ? 'Old PMC, 21 sheets' : 'Today’s roads only'],
                 ['Base map', date(M.baked)],
               ]} />
               <a class="btn btn-primary btn-lg btn-block" href={liveMap(city)}>Open {label} live in 3D <Icon.arrow /></a>
@@ -153,7 +154,7 @@ export function MapPage({ city }: { city: City }) {
             <li><b>The terrain</b>: hills, river banks and slopes, from the Copernicus 30 m elevation model.</li>
             {city === 'pune'
               ? <li><b>The Development Plan</b> for the old PMC limits: the sanctioned DP sheets as a layer over the map, and the planned road widths traced for part of east-central Pune (see the <a href={href('pune/dp-map/')}>Pune DP map</a>).</li>
-              : <li><b>No Development Plan yet</b>: Mumbai’s DP 2034 isn’t in {SITE_NAME}. The FSI rules of DCPR 2034 are in the <a href={href('mumbai/fsi-calculator/')}>Mumbai FSI calculator</a> and Pro.</li>}
+              : <li><b>Roads from the city’s own outlines</b>: many of Mumbai’s roads follow the existing-road outlines of the Development Plan 2034 maps. What the plan proposes (widenings, zones, reservations) isn’t in {SITE_NAME} yet. The FSI rules of DCPR 2034 are in the <a href={href('mumbai/fsi-calculator/')}>Mumbai FSI calculator</a> and Pro.</li>}
           </ul>
           <div class="table-wrap">
             <table class="rules">
@@ -341,8 +342,8 @@ function RoadTable({ city, list, caption, pair }: { city: City; list: MapRoad[];
                 <td>{roadName(r)}</td>
                 <td>{r.cls}</td>
                 {!pair && <td class="n">{r.km} km</td>}
-                <td class="n"><b>{r.w} m</b>{pair ? ' each way' : ''}</td>
-                <td class="n">{r.lanes}{pair ? ' each way' : ''}</td>
+                <td class="n"><b>{r.w} m</b>{pair || r.oneway ? ' each way' : ''}</td>
+                <td class="n">{r.lanes ? `${r.lanes}${pair || r.oneway ? ' each way' : ''}` : '–'}</td>
                 <td>{near ? <a href={href(`${city}/${near.slug}/`)}>{near.name}</a> : <span class="muted">—</span>}</td>
               </tr>
             );
@@ -366,10 +367,10 @@ export function WidthMapPage({ city }: { city: City }) {
           <Crumbs trail={[['Home', ''], [label, `${city}/`], [`${label} road width map`, null]]} />
           <h1>{label} road width map</h1>
           <p class="answer">
-            How wide {label}’s <b>{km(total)} of main roads</b> are in {SITE_NAME}’s model of the city, from OpenStreetMap: {Math.round((100 * wide) / total)} % of
+            How wide {label}’s <b>{km(total)} of main roads</b> are in {SITE_NAME}’s model of the city, from OpenStreetMap{M.cityKm ? ' and the city’s own road outlines' : ''}: {Math.round((100 * wide) / total)} % of
             that length is 18 m or wider, kerb to kerb with the footpaths. The {M.namedMain} named main roads run from{' '}
             {M.widest[0] ? <><b>{M.widest[0].name}</b> at {M.widest[0].w} m</> : null}{M.narrowest[0] ? <> down to the two-lane roads at {M.narrowest[0].w} m</> : null}.
-            It is a model built from lane counts and road classes, not a survey.
+            It is a model built from {M.cityKm ? 'the city’s outlines, ' : ''}lane counts and road classes, not a survey.
           </p>
           <div class="place-grid">
             <figure class="place-map city-map">
@@ -393,16 +394,16 @@ export function WidthMapPage({ city }: { city: City }) {
           <h2>What the widths mean</h2>
           <ul>
             <li><b>Kerb to kerb, with the footpaths</b>: the lanes, any median, parking and cycle lanes, and the footpaths either side, as {SITE_NAME}’s base map builds each road.</li>
-            <li><b>From OpenStreetMap’s tags</b>: the number of lanes where it’s mapped, otherwise a default for the road’s class. Many two-lane collectors have no lane count or width in OpenStreetMap, so the model makes them {M.narrowest[0]?.w ?? 6.4} m; their real width may well be more.</li>
-            <li><b>Divided roads mapped as two one-way carriageways</b> are coloured by each carriageway’s width, so they look narrower than the road is from edge to edge. They’re listed apart below.</li>
-            <li><b>A model, not a survey</b>: good for comparing roads and trying changes, not for a legal or engineering width.{city === 'pune' ? <> The widths the Development Plan gives roads are on the <a href={href('pune/dp-map/')}>Pune DP map</a>.</> : <> Mumbai’s Development Plan (DP 2034) isn’t in {SITE_NAME} yet, so there are no planned widths to compare with.</>}</li>
+            {M.cityKm ? <li><b>Measured where the city has mapped the road</b>: {km(M.cityKm)} of main road takes its width today from the existing-road outlines of the Development Plan 2034 maps (© MCGM). The rest is worked out from OpenStreetMap’s lane counts and road classes.</li> : <li><b>From OpenStreetMap’s tags</b>: the number of lanes where it’s mapped, otherwise a default for the road’s class. Many two-lane collectors have no lane count or width in OpenStreetMap, so the model makes them {M.narrowest[0]?.w ?? 6.4} m; their real width may well be more.</li>}
+            <li><b>Divided roads mapped as two one-way carriageways</b>{M.cityKm ? ', where the city’s outlines weren’t measured,' : ''} are coloured by each carriageway’s width, so they look narrower than the road is from edge to edge. They’re listed apart below.</li>
+            <li><b>A model, not a survey</b>: good for comparing roads and trying changes, not for a legal or engineering width.{city === 'pune' ? <> The widths the Development Plan gives roads are on the <a href={href('pune/dp-map/')}>Pune DP map</a>.</> : <> These are today’s widths; the widths Mumbai’s Development Plan 2034 proposes aren’t in {SITE_NAME} yet.</>}</li>
           </ul>
 
           <h2>The widest main roads in {label}</h2>
-          <RoadTable city={city} list={M.widest} caption={`Named main roads mapped two-way, by typical width on the ground (length-weighted median; at least 1 km long), in ${SITE_NAME}'s model`} />
+          <RoadTable city={city} list={M.widest} caption={`Named main roads ${M.cityKm ? 'measured whole or ' : ''}mapped two-way, by typical width on the ground (length-weighted median; at least 1 km long), in ${SITE_NAME}'s model`} />
 
           <h2>The narrowest main roads in {label}</h2>
-          <RoadTable city={city} list={M.narrowest} caption="Named main roads mapped two-way with two or more lanes, at least 1.5 km long, narrowest first, longest first at the same width" />
+          <RoadTable city={city} list={M.narrowest} caption={`Named main roads ${M.cityKm ? 'measured whole or ' : ''}mapped two-way with two or more lanes, at least 1.5 km long, narrowest first, longest first at the same width`} />
 
           {M.pairs.length > 0 && (
             <>
@@ -419,7 +420,7 @@ export function WidthMapPage({ city }: { city: City }) {
           <h2>Road widths, place by place</h2>
           <p>The place pages measure each area’s main roads in more detail: the narrowest and widest stretches, the gap between buildings across the road{city === 'pune' ? ', and the DP width where it’s traced' : ''}.</p>
           <PlaceGroups city={city} note={(p) => (p.data.roads[0] ? `${p.data.roads[0].label ?? p.data.roads[0].name} ${p.data.roads[0].w} m` : `${p.data.area.roadKm} km of road`)} />
-          <p>The whole network as data: <a href={href('data/')}>{label}’s main roads as GeoJSON</a> (ODbL), with each road’s width in the model. And the <a href={href(`${city}/map/`)}>{label} 3D map</a>.</p>
+          <p>The whole network as data: <a href={href('data/')}>{label}’s main roads as GeoJSON</a> (ODbL), with each road’s width in the model{M.cityKm ? ' as OpenStreetMap alone gives it' : ''}. And the <a href={href(`${city}/map/`)}>{label} 3D map</a>.</p>
           <Sources city={city} />
         </article>
       </section>
@@ -450,7 +451,7 @@ export function DataPage() {
           <Crumbs trail={[['Home', ''], ['Open data', null]]} />
           <h1>Open data: Pune and Mumbai road networks</h1>
           <p class="answer">
-            {SITE_NAME} is built on open data: OpenStreetMap’s roads and buildings, the Copernicus elevation model and, for Pune, the Development Plan sheets.
+            {SITE_NAME} is built on open data: OpenStreetMap’s roads and buildings, the Copernicus elevation model, for Pune the Development Plan sheets and, for Mumbai, the city’s outlines of its roads.
             The main road network of each city, as {SITE_NAME} models it, is free to download as GeoJSON under the <b>Open Database License (ODbL)</b>.
           </p>
 
@@ -464,7 +465,7 @@ export function DataPage() {
                   const d = MAPS[c].download;
                   return (
                     <tr key={c}>
-                      <td>{MAPS[c].area}</td><td class="n">{n(d.features)}</td><td class="n">{mb(d.bytes)}</td><td class="n">{mb(d.gzBytes)}</td><td>{MAPS[c].baked}</td>
+                      <td>{MAPS[c].area}</td><td class="n">{n(d.features)}</td><td class="n">{mb(d.bytes)}</td><td class="n">{mb(d.gzBytes)}</td><td>{d.baked}</td>
                       <td><a href={href(d.file)} download>{d.file.split('/').pop()}</a></td>
                     </tr>
                   );
@@ -479,7 +480,7 @@ export function DataPage() {
               <tbody>{DATA_FIELDS.map(([k, v]) => <tr key={k}><td><code>{k}</code></td><td>{v}</td></tr>)}</tbody>
             </table>
           </div>
-          <p class="small muted">Not in the downloads: residential and smaller roads, buildings, terrain, and the Development Plan widths traced by {SITE_NAME} (those may follow later, once their licence is settled).</p>
+          <p class="small muted">Not in the downloads: residential and smaller roads, buildings, terrain, and the Development Plan widths traced by {SITE_NAME} (those may follow later, once their licence is settled). For the same reason Mumbai’s file is the one made from OpenStreetMap alone on {date(MAPS.mumbai.download.baked)}, before its roads took the city’s own outlines: its widths differ from the map’s.</p>
 
           <h2>Licence and attribution</h2>
           <ul>
@@ -498,6 +499,7 @@ export function DataPage() {
                 <tr><td>Roads, junctions, signals, building footprints, land use</td><td><a href="https://www.openstreetmap.org/" rel="noopener">OpenStreetMap</a></td><td>ODbL 1.0, © OpenStreetMap contributors</td></tr>
                 <tr><td>Ground heights</td><td>Copernicus DEM GLO-30</td><td>© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA</td></tr>
                 <tr><td>Pune Development Plan sheets (old PMC limits)</td><td>Pune Municipal Corporation, sanctioned DP; scanned, registered and partly traced by {SITE_NAME}</td><td>© Pune Municipal Corporation; shown as a reference layer, not redistributed</td></tr>
+                <tr><td>Mumbai’s road outlines, water, open spaces and bridges</td><td>Municipal Corporation of Greater Mumbai, Development Plan 2034 maps (what exists today, not the proposals)</td><td>© Municipal Corporation of Greater Mumbai; not in the downloads</td></tr>
               </tbody>
             </table>
           </div>
@@ -513,7 +515,7 @@ export function DataPage() {
                   return (
                     <tr key={c}>
                       <td><a href={href(`${c}/map/`)}>{M.area}</a></td><td class="n">{n(M.km2)} km²</td><td class="n">{n(M.counts.roads)}</td><td class="n">{km(M.roadKm)}</td><td class="n">{n(M.counts.buildings)}</td>
-                      <td>{M.dp ? <><a href={href('pune/dp-map/')}>{M.dp.sheets} sheets</a>, {km(M.dp.tracedKm)} of widths traced</> : 'Not in ' + SITE_NAME + ' yet'}</td>
+                      <td>{M.dp ? <><a href={href('pune/dp-map/')}>{M.dp.sheets} sheets</a>, {km(M.dp.tracedKm)} of widths traced</> : 'Today’s roads only; proposals not in ' + SITE_NAME + ' yet'}</td>
                     </tr>
                   );
                 })}

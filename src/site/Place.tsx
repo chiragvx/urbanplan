@@ -40,9 +40,9 @@ function lead(d: PlaceData): ComponentChildren {
 function mainSentence(d: PlaceData, f: RoadFact): string {
   const nm = roadName(f);
   const metro = f.metro ? ` ${n(f.metro)} m of it runs under the metro viaduct.` : '';
-  if (f.dp && d.dp === 'traced') return `${nm} is ${f.w} m wide in the map; the Development Plan gives it ${f.dp} m.${metro}`;
+  if (f.dp && d.dp === 'traced') return `${nm} is ${f.w} m wide in the map${f.oneway === 'pair' ? ' each way' : f.oneway ? ', one-way as mapped' : ''}; the Development Plan gives it ${f.dp} m.${metro}`;
   const each = f.oneway === 'pair' ? ' for each of its two one-way carriageways' : f.oneway ? ', one-way as mapped' : '';
-  return `${nm}, the main road here, is about ${f.w} m kerb to kerb${each}, with ${plural(f.lanes, 'lane')}${f.divided ? ' and a median' : ''}.${metro}`;
+  return `${nm}, the main road here, is about ${f.w} m ${f.whole ? 'across' : 'kerb to kerb'}${each}${f.lanes ? `, with ${plural(f.lanes, 'lane')}` : ''}${f.lanes && f.divided ? ' and a median' : ''}.${metro}`;
 }
 
 function dpText(d: PlaceData): ComponentChildren {
@@ -69,9 +69,9 @@ function dpText(d: PlaceData): ComponentChildren {
   if (d.city === 'mumbai') {
     return (
       <>
-        {SITE_NAME} doesn't have Mumbai's Development Plan (DP 2034) yet, so there is nothing here to compare against a plan:
-        the widths are today's network as {SITE_NAME} models it from OpenStreetMap. For a DP remark, ask the Municipal
-        Corporation of Greater Mumbai.
+        This page has no planned widths: the widths here are the roads as they are today.
+        {d.cityKm ? ` For ${d.cityKm} km of the road here they were measured across the outlines of existing roads in the city's Development Plan 2034 maps; the rest is modelled from OpenStreetMap.` : ` They are modelled from OpenStreetMap.`}
+        {' '}For what the plan proposes for a road or plot, ask the Municipal Corporation of Greater Mumbai for a DP remark.
       </>
     );
   }
@@ -85,10 +85,11 @@ function dpText(d: PlaceData): ComponentChildren {
 
 /** A question the map raises about the place, and where to take it further (if anywhere on the site). */
 function idea(d: PlaceData, q: Idea): { title: string; body: string; link?: [string, string] } {
+  const inMap = d.cityKm ? '' : ' in the map';
   switch (q.k) {
     case 'widen': return {
       title: `What would ${q.road} look like at its DP width of ${q.dp} m?`,
-      body: `It is ${q.w} m wide in the map${q.gap !== undefined ? `, and the buildings along it stand about ${q.gap} m apart` : ''}.`
+      body: `It is ${q.w} m wide${inMap}${q.gap !== undefined ? `, and the buildings along it stand about ${q.gap} m apart` : ''}.`
         + (q.n ? ` ${plural(q.n, 'building has', 'buildings have')} a corner inside the ${q.dp} m width, measured from today's centre line.` : '')
         + " The planned width is for the whole corridor, service roads included. Widened, it takes a strip from the plots along it, and lets them load more FSI.",
       link: [href('guides/dp-road-widening/'), 'What DP widening does to a plot'],
@@ -99,7 +100,7 @@ function idea(d: PlaceData, q: Idea): { title: string; body: string; link?: [str
     };
     case 'pinch': return {
       title: `Where does ${q.road} narrow to ${q.wMin} m?`,
-      body: `It is about ${q.w} m wide for most of its length here, but ${n(q.len)} m of it is under three quarters of that, down to ${q.wMin} m in the map. Is that a real pinch, or a gap in the map?`,
+      body: `It is about ${q.w} m wide for most of its length here, but ${n(q.len)} m of it is under three quarters of that, down to ${q.wMin} m${inMap}. Is that a real pinch, or a gap in the map?`,
     };
     case 'signals': return {
       title: `Which of the ${q.of} main-road junctions need signals?`,
@@ -107,7 +108,7 @@ function idea(d: PlaceData, q: Idea): { title: string; body: string; link?: [str
     };
     case 'try': return {
       title: `What would ${q.road} be like at ${q.to} m?`,
-      body: `It is about ${q.w} m in the map. ${q.to} m is the next standard DP road width up, and the FSI a plot along it can load goes up with the road's width.`,
+      body: `It is about ${q.w} m${inMap}. ${q.to} m is the next standard DP road width up, and the FSI a plot along it can load goes up with the road's width.`,
       link: [href(`${d.city}/fsi-calculator/`), `The FSI at ${q.w} m and at ${q.to} m`],
     };
   }
@@ -130,7 +131,7 @@ function Facts({ d }: { d: PlaceData }) {
     ['Buildings mapped', n(a.buildings)],
     ['Ground they cover', `${a.coverage} %`],
     ['Ground height', `${a.elevMin}–${a.elevMax} m`],
-    ['DP road widths', d.dp === 'traced' ? `${d.dpKm} km traced` : d.dp === 'sheets' ? 'not traced yet' : `not in ${SITE_NAME}`],
+    [d.city === 'mumbai' ? 'Planned (DP) widths' : 'DP road widths', d.dp === 'traced' ? `${d.dpKm} km traced` : d.dp === 'sheets' ? 'not traced yet' : `not in ${SITE_NAME}`],
     ['Base map', d.baked],
   ];
   return <dl class="calc-rows place-facts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
@@ -142,8 +143,8 @@ function RoadsTable({ d }: { d: PlaceData }) {
     <div class="table-wrap">
       <table class="rules">
         <caption>
-          Width in the map: kerb to kerb, footpaths included, as {SITE_NAME}'s base map has it, built from OpenStreetMap's lanes
-          and road class{dp ? ' and, here, the DP width narrowed to the space between buildings' : ''}: a model, not a survey.
+          {d.cityKm ? `Width: the whole road, edge to edge, where the city's outlines were measured along it; the 3D map may still draw a road narrower, or as two halves. Elsewhere, ` : 'Width in the map: '}kerb to kerb, footpaths included, as {SITE_NAME}'s base map has it, built from OpenStreetMap's lanes
+          and road class{dp ? ' and, here, the DP width narrowed to the space between buildings' : d.cityKm ? ' and, where measured, the city’s own outlines of its roads' : ''}: a model, not a survey.
           Building to building: the median gap between OpenStreetMap footprints straight across the road, where it's built up on both sides.
         </caption>
         <thead>
@@ -159,7 +160,7 @@ function RoadsTable({ d }: { d: PlaceData }) {
               <td>{f.cls}</td>
               <td class="n">{n(f.len)} m</td>
               <td class="n">{f.wMax - f.wMin >= 1 ? `${f.w} m (${f.wMin}–${f.wMax})` : `${f.w} m`}{f.oneway === 'pair' ? ' each' : ''}</td>
-              <td class="n">{f.lanes}{f.divided ? ', divided' : ''}</td>
+              <td class="n">{f.lanes ? <>{f.lanes}{f.divided ? ', divided' : ''}</> : '–'}</td>
               <td class="n">{f.gap !== undefined ? `${f.gap} m` : '—'}</td>
               {dp && <td class="n">{f.dp ? <b>{f.dp} m</b> : '—'}</td>}
             </tr>
@@ -289,6 +290,7 @@ function Provenance({ d }: { d: PlaceData }) {
       <ul class="small">
         <li>Roads, junctions, signals and building footprints: © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a> (ODbL), baked into {SITE_NAME}'s base map on {d.baked}. Not every building or signal is mapped.</li>
         <li>Widths and lanes are {SITE_NAME}'s model of each road from those data (lane counts, road class, the space between buildings), not a measured survey.</li>
+        {d.cityKm ? <li>Today's width of {d.cityKm} km of the road here, and where it runs: measured by {SITE_NAME} from the existing-road outlines of the Development Plan 2034 maps, © Municipal Corporation of Greater Mumbai. Not the plan's proposed widths.</li> : null}
         {d.dp === 'traced' && <li>Development Plan widths: traced by {SITE_NAME} from the Pune Municipal Corporation's sanctioned DP sheets and registered to the map to within a few metres.</li>}
         <li>Ground heights: Copernicus DEM GLO-30 © DLR / Airbus, smoothed.</li>
         <li>The area is the circle of {d.r} m round {d.lat.toFixed(4)}, {d.lon.toFixed(4)}; a road counts for the length of it inside the circle.</li>
@@ -332,7 +334,7 @@ export function CityPage({ city }: { city: City }) {
           {city === 'mumbai' && (
             <div class="notice info" role="note">
               <Icon.info />
-              <p><b>Mumbai's Development Plan (DP 2034) isn't in {SITE_NAME} yet.</b> There are no DP widths on these pages; for a DP remark, ask the Municipal Corporation of Greater Mumbai. The FSI rules of DCPR 2034 are in the <a href={href('guides/fsi-calculator-mumbai/')}>Mumbai FSI guide</a>, the <a href={href('mumbai/fsi-calculator/')}>Mumbai FSI calculator</a> and Pro.</p>
+              <p><b>The widths here are today's, not planned ones.</b> Many are measured from the existing-road outlines in the city's Development Plan 2034 maps. What the plan proposes (widenings, zones, reservations) isn't on these pages; for a DP remark, ask the Municipal Corporation of Greater Mumbai. The FSI rules of DCPR 2034 are in the <a href={href('guides/fsi-calculator-mumbai/')}>Mumbai FSI guide</a>, the <a href={href('mumbai/fsi-calculator/')}>Mumbai FSI calculator</a> and Pro.</p>
             </div>
           )}
           {traced.length > 0 && <p class="small muted">DP road widths traced: {traced.map((p, i) => <span key={p.slug}>{i ? ', ' : ''}<a href={href(`${city}/${p.slug}/`)}>{p.name}</a></span>)}. Elsewhere in Pune the pages give today's widths only.</p>}
@@ -355,7 +357,7 @@ export function CityPage({ city }: { city: City }) {
                 : <a class="btn btn-lg" href={href('guides/')}>Read the guides</a>}
             </div>
           </div>
-          <p class="small muted">Base map © OpenStreetMap contributors (ODbL){city === 'pune' ? `, DP sheets traced by ${SITE_NAME} from the PMC Development Plan` : ''}. A survey aid, not an official DP remark.</p>
+          <p class="small muted">Base map © OpenStreetMap contributors (ODbL){city === 'pune' ? `, DP sheets traced by ${SITE_NAME} from the PMC Development Plan` : ', road outlines from the Development Plan 2034 © MCGM'}. A survey aid, not an official DP remark.</p>
         </article>
       </section>
     </Page>

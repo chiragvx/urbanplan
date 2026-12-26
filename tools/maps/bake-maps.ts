@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { Resvg } from '@resvg/resvg-js';
 import { openRegion, type Region } from '../places/region';
 import { samplePath } from '../../src/doc/ops';
+import { findBorrowed, isMeasured, typical, widthAt } from '../places/width';
 import { carriageWidth, isOneway, laneCount, totalWidth } from '../../src/doc/xsection';
 import { CLASS_LABEL, CLASS_RANK, type SectionObj } from '../../src/doc/types';
 import type { PlaceData } from '../../src/site/places/facts';
@@ -103,12 +104,10 @@ function namedRoads(R: Region, secs: S[], city: 'pune' | 'mumbai'): MapRoad[] {
     const ground = g.filter((q) => !offGround(q.s));
     const gl = ground.reduce((a, q) => a + q.len, 0);
     if (gl < 700) continue;
-    const w = wmedian(ground.map((q) => [totalWidth(q.s.parts), q.len]));
-    const lanesBy = new Map<number, number>();
-    for (const q of ground) { const n = laneCount(q.s.parts).all; lanesBy.set(n, (lanesBy.get(n) ?? 0) + q.len); }
+    // (a road mostly on a deck isn't as wide as the few metres of it at ground level: all of it counts then)
+    const T = typical(gl >= len / 2 ? ground : g, city);
     const clsBy = new Map<string, number>();
     for (const q of ground) clsBy.set(q.s.cls, (clsBy.get(q.s.cls) ?? 0) + q.len);
-    const one = ground.filter((q) => isOneway(q.s.parts)).reduce((a, q) => a + q.len, 0);
     // where it is: the middle of its longest section, and the nearest place page (within 2.5 km)
     const lq = g.reduce((a, q) => (q.len > a.len ? q : a));
     const mx = lq.pts[(lq.pts.length >> 2) * 2], mz = lq.pts[(lq.pts.length >> 2) * 2 + 1];
@@ -117,8 +116,8 @@ function namedRoads(R: Region, secs: S[], city: 'pune' | 'mumbai'): MapRoad[] {
     const [lat, lon] = R.ll(mx, mz);
     out.push({
       name: g[0].s.name.split(' | ')[0], ...(g[0].s.name.includes(' | ') ? { aka: g[0].s.name.split(' | ').slice(1) } : {}), cls: CLASS_LABEL[[...clsBy].sort((p, q) => q[1] - p[1])[0][0]] ?? g[0].s.cls,
-      km: r1(len / 1000), w: r1(w), cw: r1(wmedian(ground.map((q) => [carriageWidth(q.s.parts), q.len]))),
-      lanes: [...lanesBy].sort((p, q) => q[1] - p[1])[0][0], oneway: one > gl / 2,
+      km: r1(len / 1000), w: r1(T.w), cw: r1(wmedian(T.used.map((q) => [carriageWidth(q.s.parts), q.len]))),
+      ...(T.lanes ? { lanes: T.lanes } : {}), oneway: !!T.oneway && !T.whole,
       at: [+lat.toFixed(5), +lon.toFixed(5)], ...(near ? { near } : {}),
     });
   }
@@ -258,7 +257,7 @@ function widthSvg(F: Frame, R: Region, city: string, secs: S[], label: string): 
   const lines: number[][][] = BANDS.map(() => []);
   for (const q of secs) {
     if (rank(q.s) > 4 || q.s.tunnel) continue;
-    lines[bandOf(totalWidth(q.s.parts))].push(toF(F, q.pts));
+    lines[bandOf(widthAt(q.s, city))].push(toF(F, q.pts));
   }
   const paths = lines.map((L, i) => { const d = chained(L, TOL); return d ? `<path d="${d}" stroke="${BANDS[i].color}" stroke-width="${(2.2 + i * 0.8).toFixed(1)}"/>` : ''; }).join('');
   return svgDoc(F, `${label}: main roads coloured by their width in UrbanPlan's model`, scaled(
@@ -507,6 +506,7 @@ function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'maps-'));
   const index = JSON.parse(fs.readFileSync('public/regions/index.json', 'utf8')).regions as { id: string; km2: number; counts: { roads: number; buildings: number; sections: number }; baked: string; name: string }[];
   const out: Record<string, CityMapData> = {};
+  const was: Record<string, CityMapData> = fs.existsSync(OUT_JSON) ? JSON.parse(fs.readFileSync(OUT_JSON, 'utf8')) : {};
   fs.mkdirSync('public/data', { recursive: true });
   for (const city of ['pune', 'mumbai'] as const) {
     const t0 = Date.now();
@@ -515,19 +515,20 @@ function main() {
     const baked = meta.baked.slice(0, 10);
     const label = city === 'pune' ? 'Pune' : 'Mumbai';
     const secs = allSections(R);
+    if (city === 'mumbai') console.log(`mumbai: ${findBorrowed(secs)} pieces along a bigger road, whose measured width is that road's`);
     // ---- the numbers ----
     const km = (f: (q: S) => boolean) => r1(secs.filter(f).reduce((a, q) => a + q.len, 0) / 1000);
     const byClass = Object.keys(CLASS_LABEL).map((c) => ({ cls: c, label: CLASS_LABEL[c], km: km((q) => q.s.cls === c) })).filter((c) => c.km >= 1).sort((a, b) => (CLASS_RANK[a.cls] ?? 9) - (CLASS_RANK[b.cls] ?? 9));
     const mainSecs = secs.filter((q) => rank(q.s) <= 4 && !q.s.tunnel);
-    const bands: WidthBand[] = BANDS.map((b, i) => ({ lo: b.lo, hi: Number.isFinite(b.hi) ? b.hi : null, color: b.color, km: r1(mainSecs.filter((q) => bandOf(totalWidth(q.s.parts)) === i).reduce((a, q) => a + q.len, 0) / 1000) }));
+    const bands: WidthBand[] = BANDS.map((b, i) => ({ lo: b.lo, hi: Number.isFinite(b.hi) ? b.hi : null, color: b.color, km: r1(mainSecs.filter((q) => bandOf(widthAt(q.s, city)) === i).reduce((a, q) => a + q.len, 0) / 1000) }));
     const roads = namedRoads(R, secs, city);
     const two = roads.filter((r) => !r.oneway);
     /** the first of each name (a name broken into runs far apart is listed once) */
     const once = (L: MapRoad[]) => L.filter((r, i) => L.findIndex((o) => o.name === r.name) === i);
     const widest = once([...two].sort((a, b) => b.w - a.w || b.km - a.km)).slice(0, 10);
     // (roads mapped with a single lane are left out: most are one carriageway of a pair, or a lane count tagged on one side)
-    const narrowest = once([...two].filter((r) => r.km >= 1.5 && r.lanes >= 2).sort((a, b) => a.w - b.w || b.km - a.km)).slice(0, 10);
-    const pairs = once(roads.filter((r) => r.oneway && r.km >= 2 && r.lanes >= 2).sort((a, b) => b.km - a.km)).slice(0, 6);
+    const narrowest = once([...two].filter((r) => r.km >= 1.5 && (r.lanes ?? 2) >= 2).sort((a, b) => a.w - b.w || b.km - a.km)).slice(0, 10);
+    const pairs = once(roads.filter((r) => r.oneway && r.km >= 2 && (r.lanes ?? 2) >= 2).sort((a, b) => b.km - a.km)).slice(0, 6);
     const longest = once([...roads].sort((a, b) => b.km - a.km)).slice(0, 10);
     // ---- the maps ----
     const F = frameOf(secs);
@@ -569,10 +570,16 @@ function main() {
     shot('og-fsi-map.jpg', shareSvg(label, [`${label} FSI map`], 'The FSI a plot gets, by the road it fronts', [[`${hiFsi.toFixed(2)}`, 'highest FSI'], [`${Math.round((100 * hiKm) / fsiKm)} %`, 'of main road at 2.5+'], [`${n(Math.round(fsiKm))} km`, 'of main road']], fsiMap.svg));
     if (dp) shot('og-dp-map.jpg', shareSvg('Pune', ['Pune DP map', 'online'], 'Development Plan sheets over today’s city', [[`${dp.sheets}`, 'DP sheets'], [`${n(Math.round(dp.km2))} km²`, 'covered'], [`${n(Math.round(dp.tracedKm))} km`, 'widths traced']], dpMap));
     // ---- the download ----
-    const gj = geojson(R, secs, city, baked);
+    // (Mumbai's roads follow the city's own outlines now, which aren't open data: its file stays the one made from
+    // OpenStreetMap alone, with its own day, until their licence is settled)
     const gjFile = `public/data/${city}-main-roads.geojson`;
-    fs.writeFileSync(gjFile, gj.text);
-    const gz = zlib.gzipSync(gj.text, { level: 9 }).length;
+    let download: CityMapData['download'];
+    if (city === 'mumbai') { const w = was.mumbai; if (!w || !fs.existsSync(gjFile)) throw new Error('mumbai: the open-data file and maps.json are needed as they were'); download = { ...w.download, baked: w.download.baked ?? w.baked }; }
+    else {
+      const gj = geojson(R, secs, city, baked);
+      fs.writeFileSync(gjFile, gj.text);
+      download = { file: gjFile.replace(/^public\//, ''), features: gj.features, bytes: Buffer.byteLength(gj.text), gzBytes: zlib.gzipSync(gj.text, { level: 9 }).length, baked };
+    }
     out[city] = {
       city, baked, km2: meta.km2, area: meta.name, counts: meta.counts,
       roadKm, mainKm, deckKm: km((q) => q.s.bridge !== 'none'), underKm: km((q) => !!q.s.tunnel), byClass, bands,
@@ -582,10 +589,10 @@ function main() {
       svg: { map: files['roads.svg'], width: files['road-widths.svg'], ...(files['dp-coverage.svg'] ? { dp: files['dp-coverage.svg'] } : {}), w: F.W, h: F.H },
       og, ...(dp ? { dp } : {}),
       fsi: { svg: files['fsi-map.svg'], og: og['fsi-map'], w: F.W, h: F.H, bands: fsiMap.bands, view: fsiData(F, R, city, secs, dir), top: fsiRoads(roads, city), ...(city === 'pune' ? { dpKm: fsiMap.dpKm } : {}) } satisfies FsiMapData,
-      download: { file: gjFile.replace(/^public\//, ''), features: gj.features, bytes: Buffer.byteLength(gj.text), gzBytes: gz },
+      download, ...(city === 'mumbai' ? { cityKm: r1(mainSecs.filter((q) => isMeasured(q.s, city)).reduce((a, q) => a + q.len, 0) / 1000) } : {}),
     };
     const kb = (f: string) => (fs.statSync(f).size / 1024).toFixed(0);
-    console.log(`${city}: ${secs.length} sections, ${roadKm} km road (${mainKm} main), ${roads.length} named main roads; svg ${Object.keys(files).map((f) => `${f} ${kb(`${dir}/${f}`)} KB`).join(', ')}; geojson ${gj.features} features ${(gj.text.length / 1e6).toFixed(1)} MB (${(gz / 1e6).toFixed(2)} MB gz) (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+    console.log(`${city}: ${secs.length} sections, ${roadKm} km road (${mainKm} main), ${roads.length} named main roads; svg ${Object.keys(files).map((f) => `${f} ${kb(`${dir}/${f}`)} KB`).join(', ')}; geojson ${download.features} features of ${download.baked} (${(download.gzBytes / 1e6).toFixed(2)} MB gz)${((Date.now() - t0) / 1000).toFixed(0)} s)`);
     for (const f of Object.keys(files)) if (fs.statSync(`${dir}/${f}`).size > 80 * 1024) console.warn(`  ! ${dir}/${f} is over 80 KB`);
   }
   icons();

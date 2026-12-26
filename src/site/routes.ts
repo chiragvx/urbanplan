@@ -171,11 +171,11 @@ const STATIC: Route[] = [
           return {
             '@type': 'Dataset', '@id': url(`data/#${c}`),
             name: `${c === 'pune' ? 'Pune and Pimpri-Chinchwad' : 'Mumbai'} main road network (${SITE_NAME} base map)`,
-            description: `The main roads of ${M.area} (expressways to collectors) as GeoJSON centre lines, ${d.features.toLocaleString('en-IN')} road sections, each with its OpenStreetMap name and class and its width, carriageway and lanes in ${SITE_NAME}'s model. Derived from OpenStreetMap; baked ${M.baked}.`,
+            description: `The main roads of ${M.area} (expressways to collectors) as GeoJSON centre lines, ${d.features.toLocaleString('en-IN')} road sections, each with its OpenStreetMap name and class and its width, carriageway and lanes in ${SITE_NAME}'s model. Derived from OpenStreetMap; baked ${d.baked}.`,
             url: url('data/'), license: 'https://opendatacommons.org/licenses/odbl/1-0/', isAccessibleForFree: true,
             creator: { '@id': url('#org') }, publisher: { '@id': url('#org') },
             creditText: '© OpenStreetMap contributors', copyrightNotice: '© OpenStreetMap contributors, ODbL 1.0',
-            isBasedOn: 'https://www.openstreetmap.org/', dateModified: M.baked, inLanguage: 'en',
+            isBasedOn: 'https://www.openstreetmap.org/', dateModified: d.baked, inLanguage: 'en',
             keywords: [c === 'pune' ? 'Pune' : 'Mumbai', 'road network', 'road width', 'OpenStreetMap', 'GeoJSON', 'India'],
             variableMeasured: DATA_FIELDS.map(([k]) => k),
             spatialCoverage: cityPlace(c),
