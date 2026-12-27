@@ -40,13 +40,15 @@ for (const city of ['pune', 'mumbai']) {
     const W = read(path.join(before, city)), hand = fixedIds(city), MAIN = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'];
     const rf = path.join('data', 'removed', `${city}.json`);
     if (fs.existsSync(rf)) { const still = Object.keys(JSON.parse(fs.readFileSync(rf, 'utf8')).objs).filter((id) => S.has(id) || J.has(id)).length; ok(!still, `${city}: ${still} removed perimeter roads are back`); }
-    ok(W.S.size === S.size && W.J.size === J.size && [...W.S.keys()].every((k) => S.has(k)) && [...W.J.keys()].every((k) => J.has(k)), `${city}: roads or junctions came or went`);
+    // (what was put right by hand is held to its record instead: npm run roads:fixes -- <city> --check)
+    const lost = (a: Map<string, any>, b: Map<string, any>) => [...a.keys()].filter((k) => !b.has(k) && !hand.has(k)).length;
+    ok(!lost(W.S, S) && !lost(W.J, J) && !lost(S, W.S) && !lost(J, W.J), `${city}: roads or junctions came or went`);
     const same = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b);
     let far = 0, which = '', other = 0, bent = 0, lanes = 0, mine = 0, moved = 0, widths = 0;
-    for (const [k, o] of W.J) { const j = J.get(k); if (!j || same(o, j)) continue; moved++; if (!same(o, { ...j, x: o.x, z: o.z })) other++; if (hand.has(k)) mine++; const d = hyp(j.x - o.x, j.z - o.z); if (d > far) { far = d; which = k; } }
+    for (const [k, o] of W.J) { const j = J.get(k); if (!j || hand.has(k) || same(o, j)) continue; moved++; if (!same(o, { ...j, x: o.x, z: o.z })) other++; const d = hyp(j.x - o.x, j.z - o.z); if (d > far) { far = d; which = k; } }
     for (const [k, o] of W.S) {
-      const s = S.get(k); if (!s || same(o, s)) continue;
-      if (hand.has(k) || signedOff(city, o)) mine++;
+      const s = S.get(k); if (!s || hand.has(k) || same(o, s)) continue;
+      if (signedOff(city, o)) mine++;
       if (!same({ ...o, path: 0, parts: 0, widthSrc: 0 }, { ...s, path: 0, parts: 0, widthSrc: 0 })) other++;
       if (!same(o.parts, s.parts)) { widths++; if (!MAIN.includes(s.cls) || !['dp', 'default'].includes(s.widthSrc)) lanes++; } else if (o.widthSrc !== s.widthSrc) other++;
       if (same(o.path, s.path)) continue;
@@ -56,7 +58,7 @@ for (const city of ['pune', 'mumbai']) {
     ok(!other, `${city}: ${other} roads or junctions changed in more than their place and width`);
     ok(!bent, `${city}: ${bent} roads have other points or heights than before`);
     ok(!lanes, `${city}: ${lanes} small roads have other lanes, or a width without its source`);
-    ok(!mine, `${city}: ${mine} roads put right by hand or signed off were changed`);
+    ok(!mine, `${city}: ${mine} signed off roads were changed`);
     // (4 m for a junction; a sharp bend's middle goes a little further as its ends do)
     ok(far < 5, `${city}: ${which} moved ${far.toFixed(2)} m`);
     console.log(`${city}: ${moved} junctions moved, ${widths} pieces of main road with another width, farthest move ${far.toFixed(2)} m`);

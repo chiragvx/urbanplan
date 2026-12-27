@@ -212,6 +212,7 @@ function offsetAway(curve: V2[], cx: number, cz: number, w0: number, w1: number)
 }
 
 /** Strictly inside a closed polygon (even-odd). */
+const polyArea = (P: V2[]) => { let a = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) a += P[j][0] * P[i][1] - P[i][0] * P[j][1]; return Math.abs(a / 2); };
 function insidePoly(P: V2[], q: V2): boolean {
   let inside = false;
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
@@ -347,13 +348,13 @@ export interface Profile {
   parts: ProfPart[]; hl: number; hla: number; hlb: number; La: number; Lb: number; len: number; blended: boolean;
   /** room under a flyover: part k (the median, inserted if the road has none) widens by e(s); where gap(s) > 0 a
    *  ramp's walls stand in it (nothing drawn), elsewhere it's a pier median */
-  deck?: { k: number; e: (s: number) => number; gap: (s: number) => number; paved: (s: number) => boolean; max: number };
+  deck?: { k: number; e: (s: number) => number; gap: (s: number) => number; paved: (s: number) => boolean; solid: (s: number) => boolean; max: number };
 }
 
 /** Under-deck room along a ground road: how much wider its median gets (piers) and where a ramp fills it. */
-interface DeckRoom { e: (s: number) => number; gap: (s: number) => number; paved: (s: number) => boolean; max: number }
+interface DeckRoom { e: (s: number) => number; gap: (s: number) => number; paved: (s: number) => boolean; solid: (s: number) => boolean; max: number }
 /** Room a deck asks of the road under it at `s`: a gap for a ramp on walls, or a pier median. */
-interface DeckReq { s: number; gap: number; pier: number; merge?: boolean }
+interface DeckReq { s: number; gap: number; pier: number; merge?: boolean; /** the ramp stands on walls here: nothing of the road shows under it */ solid?: boolean; /** how much of the gap is only for comfort */ spare?: number }
 /** A deck request this close to a junction end carries on over the junction (the room isn't faded there). */
 const DECK_THROUGH = 6;
 
@@ -373,7 +374,7 @@ export function profileOf(g: SegGeo, deck?: DeckRoom | null): Profile {
   if (deck && deck.max > 0.05) {
     const m = medianSlot(prof.parts);
     if (m.insert) prof.parts.splice(m.k, 0, { kind: 'median', dir: 0, w: 0, wa: 0, wb: 0 });
-    prof.deck = { k: m.k, e: deck.e, gap: deck.gap, paved: deck.paved, max: deck.max };
+    prof.deck = { k: m.k, e: deck.e, gap: deck.gap, paved: deck.paved, solid: deck.solid, max: deck.max };
     prof.blended = true;
   }
   return prof;
@@ -566,6 +567,10 @@ const TAPER = 10, TAPER_MIN = 4;
 const DECK_CLEAR = 4.5;
 /** A road divides around a sunken ramp only when it runs down its middle (m off it); one along its edge would bend it out of shape. */
 const RAMP_CENTRED = 2.5;
+/** … and up to this high the ramp stands on walls (structure()), above it the road's middle shows under the deck. */
+const WALLS = 3.2;
+/** Service lanes run beside the ramp they split around, at one distance from it, for this far. */
+const PARALLEL = 150;
 /** Median the piers of a deck need in the road under it. */
 const PIER_MEDIAN = 1.6;
 
@@ -601,6 +606,8 @@ export class RoadMesher {
   private mergeW = new Map<string, number>();
   /** at a merge joint: the ground arm the ramp comes down over */
   private mergeUp = new Map<string, End>();
+  /** a road splitting around a ramp with every lane carried on: the piece beside the ramp, and the gap in it that lines its lanes up */
+  private splits = new Map<string, { g: SegGeo; gap: number }>();
   /** decks' raw requests for room on each ground piece (this apply pass) */
   private reqCache = new Map<SegGeo, DeckReq[]>();
   private ownCache = new Map<SegGeo, DeckReq[]>();
@@ -836,7 +843,7 @@ export class RoadMesher {
       return;
     }
     if (E.length <= 1) { this.kinds.set(id, 'end'); setRaw(); return; }
-    this.mergeW.delete(id); this.mergeUp.delete(id);
+    this.mergeW.delete(id); this.mergeUp.delete(id); this.splits.delete(id);
     // a flyover ramp landing in the middle of a road that carries on: no junction — the ramp ends in the road's
     // widened median and the road ahead takes its lanes (the merge taper)
     if (E.length === 3 && !node.signals && !this.nodeOff(node)) {
@@ -849,6 +856,14 @@ export class RoadMesher {
         if (through && up) {
           this.kinds.set(id, 'merge');
           mitre(p, q);
+          // one road with all the lanes, splitting: its middle ones go up the ramp, the outer ones carry on beside it. The
+          // lanes add up, so every lane runs straight on: no taper, and no room for the ramp in the road before the split
+          const lanes = (e: End) => e.g.t.parts.filter((v) => v.kind === 'lane').length, whole = up === p ? q : p;
+          if (lanes(whole) === lanes(up) + lanes(ramp)) {
+            const med = up.g.t.parts.find((v) => v.kind === 'median')?.width ?? 0;
+            this.splits.set(id, { g: up.g, gap: whole.g.t.hwL + whole.g.t.hwR - (up.g.t.hwL + up.g.t.hwR - med) });
+            setRaw(); return;
+          }
           if (p.g.t.id !== q.g.t.id) for (const [e, f] of [[p, q], [q, p]] as [End, End][]) { const b = orient(f.g.t, e.atA === f.atA); if (e.atA) e.g.blendA = b; else e.g.blendB = b; }
           this.mergeW.set(id, ramp.g.t.hwL + ramp.g.t.hwR + 1);
           this.mergeUp.set(id, up);
@@ -932,9 +947,15 @@ export class RoadMesher {
     const valley = g.s.bridge === 'valley';
     const za = this.nodeZc(na), zb = this.nodeZc(nb);
     const la = this.nodeOff(na), lb = this.nodeOff(nb);
+    // ends where a graded road carries on: that one is level across
+    const [ga, gb] = [g.s.a, g.s.b].map((n) => valley && [...(this.nodeSegs.get(n) ?? [])].some((id) => id !== g.s.id && !!this.segs.get(id)?.grade));
     return (s: number, x: number, z: number) => {
       const t = Math.max(0, Math.min(1, (s - g.trimA) / span));
-      if (valley) return Math.max(za + (zb - za) * t, T(x, z)) + LIFT;
+      if (valley) {
+        // (over ground that comes up to it; level with a graded road it meets, which doesn't tilt with the slope)
+        const line = za + (zb - za) * t, up = T(x, z) - line;
+        return line + (up > 0 ? up * smooth01(Math.min(ga ? s - g.trimA : 15, gb ? g.len - g.trimB - s : 15) / 15) : 0) + LIFT;
+      }
       const ea = la ? za : T(x, z), eb = lb ? zb : T(x, z);
       return ea + (eb - ea) * t + LIFT;
     };
@@ -961,7 +982,7 @@ export class RoadMesher {
       const out: [number, number][] = [];
       let start = -1;
       for (let s = s0w; s <= s1w + 1e-6; s += 1) {
-        const inGap = D.gap(Math.min(s, s1w)) > 0.3 && !D.paved(Math.min(s, s1w));
+        const inGap = D.gap(Math.min(s, s1w)) > 0.3 && !D.paved(Math.min(s, s1w)) && D.solid(Math.min(s, s1w));
         if (inGap && start < 0) start = s;
         if ((!inGap || s + 1 > s1w + 1e-6) && start >= 0) { out.push([start, inGap ? s1w : s]); start = -1; }
       }
@@ -1158,11 +1179,19 @@ export class RoadMesher {
         let line = c.curb;
         const done = () => wall(c, line);
         if (c.slip || Math.max(c.wa, c.wb) < 0.1 || c.curb.length < 2) { done(); continue; } // a slip lane's island takes this corner
+        const top = (x: number, z: number) => zf(x, z) + KERB;
+        // a corner whose footpath won't follow its kerb: filled straight across from one road's footpath to the other's
+        const fill = () => {
+          const i = corners.indexOf(c), a = F[i], b = F[(i + 1) % n], P: V2[] = [...c.curb, b.OL, a.OR];
+          if (!saneCorner(c.curb) || selfIntersects(P) || polyArea(P) > 120 || [0.25, 0.5, 0.75].some((f) => { const q: V2 = [a.OR[0] + (b.OL[0] - a.OR[0]) * f, a.OR[1] + (b.OL[1] - a.OR[1]) * f]; return insidePoly(poly, q) && distToRing(poly, q) > 0.2; }) || this.roadIn(P, node, [a.e.g, b.e.g])) return;
+          drapePolygon(paving, new Float32Array(P.flat()), [], top, COL.sidewalk, 4);
+          polyWall(paving, c.curb, (x, z) => zf(x, z) - 0.05, top, COL.kerb);
+          line = [a.OR, b.OL];
+        };
         if (!saneCorner(c.curb)) { done(); continue; } // looping / overshooting kerb curve: leave it to the junction asphalt
         const outer = offsetAway(c.curb, node.x, node.z, c.wa, c.wb);
         // folded band, or footpath pushing > 0.5 m into the junction asphalt: leave the corner flat
-        if (!bandClean(outer, c.curb) || outer.some((q) => insidePoly(poly, q) && distToRing(poly, q) > 0.5)) { done(); continue; }
-        const top = (x: number, z: number) => zf(x, z) + KERB;
+        if (!bandClean(outer, c.curb) || outer.some((q) => insidePoly(poly, q) && distToRing(poly, q) > 0.5)) { fill(); done(); continue; }
         bandBetween(paving, outer, c.curb, top, COL.sidewalk);
         polyWall(paving, c.curb, (x, z) => zf(x, z) - 0.05, top, COL.kerb);
         line = outer; done();
@@ -1301,11 +1330,19 @@ export class RoadMesher {
     const fade = (s: number) => (fa ? smooth01((s - g.trimA) / 8) : 1) * (fb ? smooth01((g.len - g.trimB - s) / 8) : 1);
     const gapF0 = at(gapA), pierF0 = at(pierA);
     const gapF = (s: number) => gapF0(s) * fade(s), pierF = (s: number) => pierF0(s) * fade(s);
-    const e = (s: number) => Math.max(0, Math.max(gapF(s), pierF(s)) - base);
+    // at a split the gap starts where the lanes before it are, and eases out to the ramp's own room
+    const at0 = [g.s.a, g.s.b].map((id) => { const v = this.splits.get(id); return v && v.g === g ? v.gap : null; });
+    const wideAt = (s: number) => { let v = Math.max(gapF(s), pierF(s)); at0.forEach((w, i) => { if (w === null) return; const f = smooth01((i ? g.len - s : s) / 24); v = w + (v - w) * f; }); return v; };
+    const e = (s: number) => Math.max(0, wideAt(s) - base);
+    // (its middle starts a little inside the walls, which run out at an angle)
+    const walls = req.filter((r) => r.solid).map((r) => r.s), open = req.filter((r) => !r.solid && !r.merge).map((r) => r.s);
+    // (only beside a split: elsewhere other roads may run in that room, so it stays open)
+    const beside = this.sinceSplit(g, true) !== null || this.sinceSplit(g, false) !== null;
+    const solid = (s: number) => !beside || (walls.some((v) => Math.abs(v - s) < 2.5) && !open.some((v) => Math.abs(v - s) < 4));
     let max = 0;
     for (let k = 0; k < m; k++) max = Math.max(max, Math.max(gapA[k], pierA[k]) - base);
     const paved = (s: number) => mrgA[Math.max(0, Math.min(m - 1, Math.round(s / step)))] === 1;
-    return max > 0.05 ? { e, gap: (s: number) => (gapF(s) > pierF(s) ? gapF(s) : 0), paved, max } : null;
+    return max > 0.05 ? { e, gap: (s: number) => (gapF(s) > pierF(s) ? gapF(s) : 0), paved, solid, max } : null;
   }
 
   /** The deck runs on over this end's junction (a request right at the end). */
@@ -1364,6 +1401,40 @@ export class RoadMesher {
     return req;
   }
 
+  /** Is part of a ground road (other than these) inside a small polygon by a junction? */
+  private roadIn(P: V2[], node: MNode, but: SegGeo[]): boolean {
+    const x0 = Math.min(...P.map((p) => p[0])), x1 = Math.max(...P.map((p) => p[0])), z0 = Math.min(...P.map((p) => p[1])), z1 = Math.max(...P.map((p) => p[1]));
+    const Q: V2[] = P.map((p, i) => { const q = P[(i + 1) % P.length]; return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; });
+    for (let x = x0 + 0.5; x < x1; x += 1.5) for (let z = z0 + 0.5; z < z1; z += 1.5) if (insidePoly(P, [x, z])) Q.push([x, z]);
+    for (const g of this.geos.values()) {
+      if (g.s.elevated || g.s.sunk || but.includes(g) || Math.hypot(g.pts[0] - node.x, g.pts[1] - node.z) > g.len + 60) continue;
+      const w = Math.max(g.t.hwL, g.t.hwR), b = geoBox(g, w);
+      if (b[0] > x1 || b[2] < x0 || b[1] > z1 || b[3] < z0) continue;
+      for (let k = 0; k + 3 < g.pts.length; k += 2) {
+        const ax = g.pts[k], az = g.pts[k + 1], dx = g.pts[k + 2] - ax, dz = g.pts[k + 3] - az, L2 = dx * dx + dz * dz || 1;
+        for (const q of Q) { const t = Math.max(0, Math.min(1, ((q[0] - ax) * dx + (q[1] - az) * dz) / L2)); if (Math.hypot(q[0] - ax - dx * t, q[1] - az - dz * t) < w - 0.2) return true; }
+      }
+    }
+    return false;
+  }
+
+  /** How far back this end of a ground piece splits off a road whose lanes all carry on (the ramp's and its own add up), or null. */
+  private sinceSplit(g: SegGeo, atA: boolean): number | null {
+    const lanes = (q: SegGeo) => q.t.parts.filter((v) => v.kind === 'lane').length;
+    let node = atA ? g.s.a : g.s.b, prev = g, dist = 0;
+    while (dist < PARALLEL) {
+      const set = [...(this.nodeSegs.get(node) ?? [])].filter((id) => id !== prev.s.id).map((id) => this.geos.get(id)).filter((q): q is SegGeo => !!q);
+      const off = (q: SegGeo) => q.s.elevated || q.s.sunk;
+      if (set.length === 2) {
+        const ramp = set.find(off), whole = set.find((q) => !off(q));
+        return ramp && whole && lanes(whole) === lanes(prev) + lanes(ramp) ? dist : null;
+      }
+      if (set.length !== 1 || off(set[0]) || set[0] === g) return null;
+      prev = set[0]; dist += prev.len; node = prev.s.a === node ? prev.s.b : prev.s.a;
+    }
+    return null;
+  }
+
   /** Raw requests of the decks running along this ground piece alone. */
   private ownReqs(g: SegGeo): DeckReq[] {
     const hit = this.ownCache.get(g);
@@ -1399,17 +1470,38 @@ export class RoadMesher {
         const clear = zf(e.cum[i], qx, qz) - LIFT - this.T(qx, qz);
         const off = Math.abs(boff);
         // a ramp down into the ground: the road divides around its cut and the walls, and closes again over its roof
-        if (e.s.sunk && !e.s.elevated) { if (off < RAMP_CENTRED && -clear < (e.s.roof ?? COVER)) req.push({ s: bs, gap: w + 2.6 + 2 * off, pier: 0 }); }
-        else if (clear < DECK_CLEAR) req.push({ s: bs, gap: w + 1 + 2 * off, pier: 0 });
+        if (e.s.sunk && !e.s.elevated) { if (off < RAMP_CENTRED && -clear < (e.s.roof ?? COVER)) req.push({ s: bs, gap: w + 2.6 + 2 * off, pier: 0, solid: true }); }
+        else if (clear < DECK_CLEAR) req.push({ s: bs, gap: w + 1 + 2 * off, pier: 0, solid: clear <= WALLS, spare: 1 });
         else req.push({ s: bs, gap: 0, pier: PIER_MEDIAN + 2 * off });
       }
+    }
+    // service lanes split off a road run at one distance from its ramp, on past where they could go in under the deck
+    for (const atA of [true, false]) {
+      const from = this.sinceSplit(g, atA);
+      if (from === null || !req.length) continue;
+      const D = (s: number) => from + (atA ? s : g.len - s), G = Math.max(...req.filter((r) => D(r.s) <= PARALLEL).map((r) => r.gap - (r.spare ?? 0)), 0);
+      if (!G) continue;
+      const S0 = req.map((r) => ({ s: r.s, solid: !!r.solid })), lo = Math.min(...S0.map((v) => v.s)), hi = Math.max(...S0.map((v) => v.s));
+      const flat: DeckReq[] = [];
+      // (a request closer than this to the split counts from the split itself)
+      for (let s = atA && lo < 8 ? 0 : lo; s <= (!atA && hi > g.len - 8 ? g.len : hi); s += 2) {
+        if (D(s) > PARALLEL) continue;
+        const near = S0.reduce((a, b) => (Math.abs(b.s - s) < Math.abs(a.s - s) ? b : a));
+        flat.push({ s, gap: G, pier: 0, solid: near.solid });
+      }
+      for (const r of req) if (D(r.s) <= PARALLEL) r.gap = Math.min(r.gap, G);
+      req.push(...flat);
     }
     // a deck carrying on over a junction end (or a merge joint): its room runs flat to the end (the junction is as wide)
     for (const atA of [true, false]) {
       if ((this.nodeSegs.get(atA ? g.s.a : g.s.b)?.size ?? 0) === 2) continue;
       let near: DeckReq | null = null;
       for (const r of req) { const d = atA ? r.s : g.len - r.s; if (d <= DECK_THROUGH && (!near || d < (atA ? near.s : g.len - near.s))) near = r; }
-      if (near) req.push({ s: atA ? 0 : g.len, gap: near.gap, pier: near.pier });
+      if (!near) continue;
+      // (as wide all along the junction's side as the ramp needs just before it: the road and its junction meet without a step)
+      const G = this.sinceSplit(g, !atA) === null ? near.gap : Math.max(...req.filter((r) => (atA ? r.s : g.len - r.s) <= 24).map((r) => r.gap));
+      if (G > near.gap) for (let d = 2; d <= 20 && d < g.len; d += 2) req.push({ s: atA ? d : g.len - d, gap: G, pier: 0, solid: near.solid });
+      req.push({ s: atA ? 0 : g.len, gap: G, pier: near.pier, solid: near.solid });
     }
     return req;
   }
@@ -2555,14 +2647,14 @@ export function trackStamps(pts: ArrayLike<number>, zs: ArrayLike<number>, hw: n
 // ---------------- elevated structure ----------------
 
 function structure(gb: GeomBuilder, g: SegGeo, S: Sub, z: (i: number, x: number, zz: number) => number, t: RoadType, T: (x: number, z: number) => number) {
-  // a crash barrier just outside each road edge; the deck slab reaches to its outer face (fascia), a narrower girder
+  // a crash barrier just inside each road edge (so a road splitting around the deck runs on in one line beside it); the deck slab reaches to its outer face (fascia), a narrower girder
   // carries it; low ramps stand on retaining walls down to the ground instead
   const B = 0.45, BH = 1.05, DECK = 0.45;
-  const L = t.hwL, R = -t.hwR, OL = L + B, OR = R - B;
+  const OL = t.hwL - 0.06, OR = -t.hwR + 0.06, L = OL - B, R = OR + B; // (a little in, so the wall never shares a face with the lane beside it)
   const n = S.s.length;
   const clear = (i: number) => z(i, S.pts[i * 2], S.pts[i * 2 + 1]) - T(S.pts[i * 2], S.pts[i * 2 + 1]);
-  const high = (i: number) => clear(i) > 3.2;
-  const barrierTop = (i: number, x: number, zz: number) => z(i, x, zz) + (clear(i) > 1.5 ? BH : 0.1);
+  const high = (i: number) => clear(i) > WALLS;
+  const barrierTop = (i: number, x: number, zz: number) => z(i, x, zz) + 0.1 + (BH - 0.1) * smooth01((clear(i) - 0.2) / 1.6);
   // barriers: inner faces towards the road, a cap on top
   wallAlong(gb, S, L, (i, x, zz) => z(i, x, zz) - 0.05, barrierTop, false, COL.concrete);
   wallAlong(gb, S, R, (i, x, zz) => z(i, x, zz) - 0.05, barrierTop, true, COL.concrete);

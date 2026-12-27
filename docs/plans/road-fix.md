@@ -15,7 +15,7 @@ issues with their measurements. Counts are from the live roads after the divided
 | 4 | One width and lane count per road | 6 | city data |
 | 5 | All roads give way to buildings | 8 | city data, drawing code |
 | 6 | Lanes add up at flyovers and underpasses | 7 | city data, drawing code |
-| | **Release B** | | |
+| | **Release B** (4 and the hand fix at Aga Khan Bridge went live early, 27 Dec 2026) | | |
 | 7 | One-side junctions for small lanes | 3 | drawing code, editor |
 | 8 | Service roads become part of the main road | 2 | city data |
 | 9 | Slip lanes become part of the junction | 4 | city data |
@@ -148,6 +148,18 @@ goes over anything below that says otherwise.
 - `roads:faults` gets a check that lanes add up, so it cannot come back unseen.
 - **Done when:** every one of the 148 and 203 splits adds up or is on a list with the reason (such as a service road that
   really starts there), and -7608,2647 (Pune) and -955,-19515 (Mumbai) look right.
+
+- **The rule (user, 27 Dec 2026):** before a flyover or bridge the road is one road with all the lanes. It splits without a
+  junction or taper: the middle lanes go up, the outer ones become the service lanes, which run parallel to the ramp at one
+  distance from it. Service lanes are never added as a new road.
+- **Done by hand (27 Dec 2026):** Aga Khan Bridge, Pune: 8 lanes = 6 on the bridge + 1 service lane a side, as a hand fix. The
+  drawing code does such a split wherever the lanes add up: no taper, service lanes at one distance from the ramp for 150 m.
+- **For all roads: written, not applied.** `tools/roads/uniform.ts` has `--bridges` (a bridge with a name of its own takes the lanes
+  of the road it carries; it was skipped before, as it has no ground piece) and `--splits` (lanes before a split add up, back
+  to a junction). Tried on a copy of Pune: 9 bridge pieces and 29 of 39 splits; fault score 0.25 % higher. It looks wrong where the
+  ramp isn't on the middle of the road under it: the service lanes bulge (-2559,-1896 Ganeshkhind Road; -8728,1428 Paud
+  Road). **Next:** put the road below on the ramp's line first, then run it. Mumbai's trial (40 of 55) was not measured.
+- **Not covered yet:** service roads drawn beside a road where nothing goes up (step 8), and bridges whose two ends differ.
 
 ### Step 7. One-side junctions for small lanes
 - `src/net/generate.ts`: the main road and its divider run through; only the near kerb opens. Decided in this order: set by hand;

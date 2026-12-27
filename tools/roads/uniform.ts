@@ -14,6 +14,8 @@
 // Slip roads, roundabouts, bus roads, roads put right by hand and signed off ones stay as they are.
 //   npm run roads:uniform -- <pune|mumbai> [--dry] [--list]
 //   npm run roads:uniform -- <pune|mumbai> --centre            first: main roads moved to where they fit (centre.ts)
+//   npm run roads:uniform -- <pune|mumbai> --bridges           then: bridges take the lanes of the road they carry (tried, not applied yet)
+//   npm run roads:uniform -- <pune|mumbai> --splits            last: a road has all the lanes it splits into at a flyover (tried, not applied yet)
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -98,7 +100,7 @@ const wall = new Map<string, { l: number; r: number }>(), through = new Map<stri
 {
   const near = new Map<string, At[]>(), cell = 32, W = openCity(city), done = new Set<string>();
   const ends = new Set(main.flatMap((s) => [s.a, s.b])), own = new Set(main.map((s) => s.id));
-  for (const s of flag('centre') ? S.values() : main) if (!deck(s) && (own.has(s.id) || ends.has(s.a) || ends.has(s.b))) { wall.set(s.id, { l: 99, r: 99 }); for (const p of pts.get(s.id)!) { const k = `${Math.floor(p.x / cell)},${Math.floor(p.z / cell)}`; (near.get(k) ?? near.set(k, []).get(k)!).push(p); } }
+  for (const s of flag('centre') ? S.values() : main) if ((flag('bridges') ? deck(s) : !deck(s)) && (own.has(s.id) || ends.has(s.a) || ends.has(s.b))) { wall.set(s.id, { l: 99, r: 99 }); for (const p of pts.get(s.id)!) { const k = `${Math.floor(p.x / cell)},${Math.floor(p.z / cell)}`; (near.get(k) ?? near.set(k, []).get(k)!).push(p); } }
   const isIn = (o: ArrayLike<number>, x: number, z: number) => { let c = false; for (let i = 0, n = o.length / 2, j = n - 1; i < n; j = i++) { const a = o[i * 2 + 1], b = o[j * 2 + 1]; if (a > z !== b > z && x < ((o[j * 2] - o[i * 2]) * (z - a)) / (b - a) + o[i * 2]) c = !c; } return c; };
   for (const [i, j] of W.M.pieces as unknown as [number, number][]) for (const b of W.piece(i, j).buildings as unknown as { outer: ArrayLike<number>; holes?: ArrayLike<number>[] }[]) {
     const o = b.outer, id = `${o[0]},${o[1]},${o.length}`; if (done.has(id)) continue; done.add(id);
@@ -131,6 +133,41 @@ for (const s of main) {
   if (n > 0.5 * P.length && !deck(s) && (oneWay(s) || isBorrowed(s) || (s.reserve ?? 0) > 2 * total(s.parts))) strip.add(s.id);
 }
 const at = new Map<string, Sec[]>(); for (const s of S.values()) for (const j of [s.a, s.b]) (at.get(j) ?? at.set(j, []).get(j)!).push(s);
+
+// ---------------- bridges ----------------
+// A bridge often has a name of its own ("Aga Khan Bridge" on East Avenue), so it is a road of its own above, with no ground
+// piece to go by, and kept the lanes it was imported with. Where nothing else meets it and the road runs straight on at both
+// ends with the same lanes, it is that road: it takes its lanes and divider, if no building stands closer than that.
+if (flag('bridges')) {
+  const isMain = new Set(main.map((s) => s.id)), next: Objs = {}, was: Objs = {}, seen = new Set<string>(), left: string[] = [];
+  const out = (s: Sec, j: string) => { const P = pts.get(s.id)!, p = s.a === j ? P[0] : P[P.length - 1], k = s.a === j ? 1 : -1; return [p.dx * k, p.dz * k]; };
+  /** the only main road that runs straight on from here */
+  const on = (s: Sec, j: string) => { const o = at.get(j)!.filter((q) => q !== s); if (o.length !== 1 || !isMain.has(o[0].id)) return null; const u = out(s, j), v = out(o[0], j); return u[0] * v[0] + u[1] * v[1] < -0.85 ? o[0] : null; };
+  const flip = (L: Part[]) => [...L].reverse().map((p) => ({ ...p, dir: -p.dir as -1 | 0 | 1 })), core = (L: Part[]) => L.filter((p) => p.kind === 'lane' || p.kind === 'median'), count = (L: Part[]) => [1, 0, -1].map((d) => L.filter((p) => p.kind === 'lane' && p.dir === d).length).join();
+  for (const s0 of main) if (deck(s0) && !seen.has(s0.id)) {
+    // the whole bridge, piece by piece, each with whether it is drawn the other way round
+    const run: { s: Sec; back: boolean }[] = [{ s: s0, back: false }], ends: Part[][] = []; seen.add(s0.id); let ok = true;
+    for (const start of [s0.a, s0.b]) for (let s = s0, j = start, back = false; ; ) {
+      const o = on(s, j); if (!o) { ok = false; break; }
+      // (they meet end to start, or one of them is the other way round)
+      const b2 = back !== ((s.a === j) === (o.a === j)); if (!deck(o)) { ends.push(b2 ? flip(o.parts) : o.parts); break; }
+      if (seen.has(o.id)) { ok = false; break; } seen.add(o.id); run.push({ s: o, back: b2 }); j = o.a === j ? o.b : o.a; s = o; back = b2;
+    }
+    if (ends.length !== 2 || !ok) continue;
+    const [A, B] = ends.map(core), n = count(s0.parts); if (count(A) === n && count(B) === n && run.every((r) => count(r.back ? flip(r.s.parts) : r.s.parts) === n)) continue;
+    const where = `${s0.name || 'no name'} (${key(s0)}) at ${Math.round(s0.path[0].x)}, ${Math.round(s0.path[0].z)}: ${n}, between ${count(A)} and ${count(B)}`;
+    const kind = (L: Part[]) => [1, 0, -1].map((d) => +L.some((p) => p.kind === 'lane' && p.dir === d)).join();
+    if (count(A) !== count(B) || kind(A) !== kind(s0.parts)) { left.push(where + ' – the two ends differ'); continue; }
+    if (run.some((r) => byHand.has(r.s.id))) { left.push(where + ' – set by hand'); continue; }
+    const mid = total(A) <= total(B) ? A : B, parts: Part[] = [{ kind: 'shoulder', width: 0.5, dir: 0 } as Part, ...mid, { kind: 'shoulder', width: 0.5, dir: 0 } as Part];
+    const tight = run.find((r) => total(parts) > total(r.s.parts) && total(parts) > asIs(r.s)); if (tight || run.some((r) => through.has(r.s.id))) { left.push(where + ' – a building stands too close'); continue; }
+    for (const { s, back } of run) { next[s.id] = { ...s, parts: back ? flip(parts) : parts, widthSrc: 'default' }; was[s.id] = s; }
+    console.log(`  ${where}: now ${count(A)}, ${total(parts).toFixed(1)} m`);
+  }
+  console.log(`${city}: ${Object.keys(next).length} bridge pieces take the lanes of their road; left as they are: ${left.length}`); for (const l of left) console.log('  left: ' + l);
+  if (!flag('dry')) { const f = path.join(C.dir, 'today.json.gz'), est: Record<string, Part[]> = fs.existsSync(f) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString()) : {}; for (const [id, s] of Object.entries(was)) est[id] ??= (s as Sec).parts; C.change(next, nearOf(C, was, next)); C.write(); fs.writeFileSync(f, zlib.gzipSync(JSON.stringify(est), { level: 9 })); console.log(`${city}: written to ${C.dir}`); }
+  process.exit(0);
+}
 /** a big road (secondary or more) of another name comes in here */
 const big = (j: string, name: string) => at.get(j)!.some((o) => (CLASS_RANK[o.cls] ?? 9) <= 3 && !deck(o) && key(o) !== name && !waysOf(o).some((w) => w.link));
 /** the other half of a road drawn as two: the other way, beside it for most of its length, of the same name or (close by) the same class */
@@ -147,6 +184,58 @@ for (const s of main) {
 const ends = new Map<string, { s: Sec; x: number; z: number }[]>();
 for (const s of main) if (s.name) for (const p of [s.path[0], s.path[s.path.length - 1]]) { const k = `${s.name}|${Math.floor(p.x / 40)}|${Math.floor(p.z / 40)}`; (ends.get(k) ?? ends.set(k, []).get(k)!).push({ s, x: p.x, z: p.z }); }
 for (const s of main) if (s.name) for (const p of [s.path[0], s.path[s.path.length - 1]]) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const o of ends.get(`${s.name}|${Math.floor(p.x / 40) + i}|${Math.floor(p.z / 40) + j}`) ?? []) if (o.s !== s && hyp(o.x - p.x, o.z - p.z) < 40) next2.push([s.id, o.s.id]);
+
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const P = (kind: Part['kind'], width: number, dir: -1 | 0 | 1 = 0) => ({ kind, width: r2(width), dir }) as Part, few = (n: number, p: Part) => Array.from({ length: n }, () => ({ ...p }));
+const keep = (L: Part[]) => L.filter((p) => p.width >= 0.25);
+
+// ---------------- splits ----------------
+// Where a road goes up on a flyover or bridge and carries on beside it, it is one road before that, with all the lanes: the
+// middle ones go up, the outer ones are the service lanes. No junction and no taper (generate.ts draws it so when the lanes
+// add up). The lanes go back to the last big junction. If the buildings leave no room for that many, it stays as it is.
+if (flag('splits')) {
+  const isMain = new Set(main.map((s) => s.id)), next: Objs = {}, was: Objs = {}, left: string[] = [], T = { joints: 0, fine: 0, set: 0, pieces: 0, more: 0, room: 0, hand: 0, cross: 0 };
+  const out = (s: Sec, j: string) => { const P = pts.get(s.id)!, p = s.a === j ? P[0] : P[P.length - 1], k = s.a === j ? 1 : -1; return [p.dx * k, p.dz * k]; };
+  const dot = (a: Sec, b: Sec, j: string) => { const u = out(a, j), v = out(b, j); return u[0] * v[0] + u[1] * v[1]; };
+  /** lanes away from a junction and towards it */
+  const count = (s: Sec, j: string): [number, number] => { const L = lanesOf(s), f = L.filter((p) => p.dir === 1).length, b = L.filter((p) => p.dir === -1).length; return s.a === j ? [f, b] : [b, f]; };
+  const want = new Map<string, { s: Sec; j: string; n: [number, number]; from: string }>();
+  for (const [j, A] of at) {
+    if (A.length !== 3) continue;
+    const ramp = A.filter((s) => s.elevated || s.tunnel), G = A.filter((s) => !s.elevated && !s.tunnel); if (ramp.length !== 1 || !G.every((s) => MAIN.has(s.cls) || s.cls === 'service') || !lanesOf(ramp[0]).length) continue;
+    const [p, q] = dot(ramp[0], G[0], j) > dot(ramp[0], G[1], j) ? [G[1], G[0]] : [G[0], G[1]]; if (dot(p, q, j) > -0.9 || dot(ramp[0], q, j) < 0.9) continue;
+    T.joints++; const r = count(ramp[0], j), g = count(q, j), have = count(p, j), sum2: [number, number] = [r[1] + g[1], r[0] + g[0]], name = `${p.name || 'no name'} at ${Math.round((p.a === j ? p.path[0] : p.path[p.path.length - 1]).x)}, ${Math.round((p.a === j ? p.path[0] : p.path[p.path.length - 1]).z)}: ${have.join('+')}, splits into ${r[1]}+${r[0]} up and ${g[1]}+${g[0]} beside`;
+    if (have[0] === sum2[0] && have[1] === sum2[1]) { T.fine++; continue; }
+    if (!isMain.has(p.id) || byHand.has(p.id)) { T.hand++; continue; }
+    if ((have[0] === 0) !== (sum2[0] === 0) || (have[1] === 0) !== (sum2[1] === 0)) { T.cross++; left.push(name + ' – one-way and two-way mixed'); continue; }
+    if (have[0] > sum2[0] || have[1] > sum2[1]) { T.more++; left.push(name + ' – more lanes before than after'); continue; }
+    // back along the road to the last big junction
+    const run: { s: Sec; j: string }[] = []; for (let s = p, k = j, l = 0; ; ) {
+      run.push({ s, j: k }); l += len(s); const e = s.a === k ? s.b : s.a; if (big(e, key(p)) || l > 600) break;
+      const o = at.get(e)!.filter((v) => v !== s && isMain.has(v.id) && !deck(v) && key(v) === key(p) && !byHand.has(v.id) && dot(s, v, e) < -0.85); if (o.length !== 1 || at.get(e)!.some((v) => deck(v)) || run.some((v) => v.s === o[0])) break;
+      s = o[0]; k = e;
+    }
+    const w = (n: number, lane: number, med: number, walk: number) => n * lane + med + 2 * walk, n = sum2[0] + sum2[1];
+    const got: { id: string; had: Objs[string]; w: ReturnType<typeof want.get> }[] = []; let made = 0, ends = 0; for (const { s, j: k } of run) {
+      const med = s.parts.find((v) => v.kind === 'median')?.width ?? (sum2[0] && sum2[1] && n > 2 ? 1.2 : 0), half2 = half.has(s.id), side = s.parts.filter((v) => v.kind === 'sidewalk'), walk0 = side.length ? Math.max(...side.map((v) => v.width)) : 0.5, sides = half2 ? 1 : 2;
+      // (as far as the buildings, and the roads that run beside it, leave room)
+      const by2 = pts.get(s.id)!.map((v) => { let m = Infinity; for (const { q, side } of beside(v, 40, 0)) if (q.id !== s.id && S.get(q.id)!.cls !== 'service') m = Math.min(m, 2 * (Math.abs(side) - total(S.get(q.id)!.parts) / 2)); return m; }).sort((x, y) => x - y);
+      const free = Math.min(asIs(s), Math.max(total(s.parts), by2[Math.floor(by2.length * 0.1)])), lane0 = lanesOf(s)[0].width, tries = [[Math.min(3.5, Math.max(3.2, lane0)), med, walk0], [3.2, med, Math.min(walk0, 1.5)], [3, Math.min(med, 1.2), 1], [2.9, Math.min(med, 1), 0.4]];
+      const fit = tries.find(([a, b, c]) => w(n, a, b, sides === 2 ? c : c / 2) <= free); if (!fit) break;
+      const old = want.get(s.id); if (old && old.n[0] + old.n[1] >= n) break;
+      const f = s.a === k ? sum2 : ([sum2[1], sum2[0]] as [number, number]), [a, b, c] = fit, W2 = P('sidewalk', c);
+      const parts = half2 && (f[0] === 0 || f[1] === 0) ? (f[0] ? [W2, ...few(f[0], P('lane', a, 1))] : [...few(f[1], P('lane', a, -1)), W2]) : [W2, ...few(f[0], P('lane', a, 1)), ...(f[0] && f[1] ? [P('median', b)] : []), ...few(f[1], P('lane', a, -1)), W2];
+      got.push({ id: s.id, had: next[s.id] ?? null, w: old }); want.set(s.id, { s, j: k, n: sum2, from: name }); next[s.id] = { ...s, parts: keep(parts) }; was[s.id] = s; made++; if (at.get(s.a === k ? s.b : s.a)!.length > 2) ends = made;
+    }
+    // (it starts at a junction, not somewhere along the road, wherever there is one)
+    if (ends) for (const { id, had, w } of got.splice(ends)) { if (w) { next[id] = had; want.set(id, w); } else { delete next[id]; delete was[id]; want.delete(id); } made--; }
+    if (made) { T.set++; T.pieces += made; console.log(`  ${name}: now ${sum2.join('+')} on ${made} of ${run.length} pieces, ${total((next[run[0].s.id] as Sec).parts).toFixed(1)} m (was ${total(p.parts).toFixed(1)})`); } else { T.room++; left.push(name + ` – no room between the buildings (${asIs(p).toFixed(1)} m)`); }
+  }
+  console.log(`${city}: ${T.joints} places where a road splits around a ramp: ${T.fine} add up already, ${T.set} put right (${T.pieces} pieces), left: ${T.room} for buildings, ${T.more} with more lanes before, ${T.cross} one-way and two-way mixed, ${T.hand} small roads or set by hand`);
+  for (const l of left) console.log('  left: ' + l);
+  if (!flag('dry')) { const f = path.join(C.dir, 'today.json.gz'), est: Record<string, Part[]> = fs.existsSync(f) ? JSON.parse(zlib.gunzipSync(fs.readFileSync(f)).toString()) : {}; for (const [id, s] of Object.entries(was)) est[id] ??= (s as Sec).parts; C.change(next, nearOf(C, was, next)); C.write(); fs.writeFileSync(f, zlib.gzipSync(JSON.stringify(est), { level: 9 })); console.log(`${city}: written to ${C.dir}`); }
+  process.exit(0);
+}
 
 /** a stretch between big junctions */
 interface Road { id: string; list: Sec[]; near: Set<Road>; w: number; src: 'hand' | 'dp' | 'std'; cls: string; div: boolean; lanes: number; tagged: boolean }
@@ -191,7 +280,6 @@ for (;;) {
 }
 
 // ---------------- cross-sections ----------------
-const r2 = (v: number) => Math.round(v * 100) / 100;
 interface Layout { n: number; lane: number; med: number; walk: number; edge: number }
 /** Lanes, divider, footpaths and shoulders of a whole road `w` wide; the lane count asked for, if it fits. */
 function layout(w: number, n: number, div: boolean, pier: boolean): Layout {
@@ -207,8 +295,6 @@ function layout(w: number, n: number, div: boolean, pier: boolean): Layout {
   if (walk > 5 && div) { const m = Math.min(4 - med > 0 ? 4 - med : 0, 2 * (walk - 5)); med += m; walk -= m / 2; }
   return { n: k, lane: r2(lane), med: r2(med), walk: r2(walk), edge: r2(edge) };
 }
-const P = (kind: Part['kind'], width: number, dir: -1 | 0 | 1 = 0) => ({ kind, width: r2(width), dir }) as Part, few = (n: number, p: Part) => Array.from({ length: n }, () => ({ ...p }));
-const keep = (L: Part[]) => L.filter((p) => p.width >= 0.25);
 function partsOf(s: Sec, R: Road, L: Layout, walk: number): Part[] {
   const w = deck(s) ? 0 : walk, e = deck(s) ? 0.5 : L.edge;
   if (half.has(s.id)) { const d = lanesOf(s)[0].dir as 1 | -1, k = Math.max(1, Math.round(L.n / 2)), A = [P('sidewalk', w), P('shoulder', e)], B = [P('lane', L.lane, d)]; return keep(d > 0 ? [...A, ...few(k, B[0])] : [...few(k, B[0]), ...A.reverse()]); }
